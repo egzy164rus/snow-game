@@ -170,25 +170,28 @@ export function capMaterial({ roof = false, shell = false, T = { value: 0 } } = 
 }
 
 /* ================= Обычные материалы + припорошенность + общий туман ================= */
-export function patchStd(m, { snow = null, rim = false, boots = null } = {}) {
+export function patchStd(m, { snow = null, boots = null, grime = null, y0 = null } = {}) {
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, G); s.uniforms.uSnow = snow || { value: 0 }; s.uniforms.uBoot = boots || { value: -99 };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
+    Object.assign(s.uniforms, G); s.uniforms.uSnow = snow || { value: 0 }; s.uniforms.uBoot = boots || { value: -99 }; s.uniforms.uGrime = grime || { value: 0 }; s.uniforms.uY0 = y0 || { value: 0 };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying vec3 vDP;')
       .replace('#include <project_vertex>', `#include <project_vertex>
         { vec4 w_=vec4(transformed,1.);
         #ifdef USE_INSTANCING
         w_=instanceMatrix*w_;
         #endif
-        vWP=(modelMatrix*w_).xyz; vWN=inverseTransformDirection(transformedNormal,viewMatrix); }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform float uSnow,uBoot;\n${GLSL_ATMO}`)
+        vWP=(modelMatrix*w_).xyz; vWN=inverseTransformDirection(transformedNormal,viewMatrix); vDP=${grime ? 'position' : 'vWP'}; }`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying vec3 vDP; uniform float uSnow,uBoot,uGrime,uY0; float gGr=0.;\n${GLSL_ATMO}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        { vec2 q=vWP.xz*1.7+vWP.y*vec2(1.1,.7); float n=texture2D(uNoise,q).b, n2=texture2D(uNoise,q*4.1).b;
-          float up=normalize(vWN).y; float k=smoothstep(.62,.95,up*.55+uSnow*.75+(n-.5)*.5+(n2-.5)*.35)*step(.001,uSnow);
+        { vec2 q=vDP.xz*1.7+vDP.y*vec2(1.1,.7); float n=texture2D(uNoise,q).b, n2=texture2D(uNoise,q*4.1).b;
+          float up=normalize(vWN).y; float nf=texture2D(uNoise,q*11.).b; float k=smoothstep(.60,1.06,up*.62+uSnow*.80+(n-.5)*.26+(n2-.5)*.24+(nf-.5)*.30)*smoothstep(.05,.5,up)*step(.001,uSnow);
           float n3=texture2D(uNoise,vec2(vWP.x+vWP.y*.9,vWP.z-vWP.y*.8)*3.3).b; float bt=smoothstep(.05,-.12,vWP.y-uBoot-(n3-.5)*.22)*smoothstep(.12,.85,n3)*.7;
+          /* соль и грязь: снизу вверх, подтёками */ if(uGrime>.002){ float gy=vWP.y-uY0; vec2 gq=vec2(vDP.x+vDP.z,vDP.y); float nn=texture2D(uNoise,gq*vec2(.55,.16)).b*.55+texture2D(uNoise,gq*1.3).b*.30+texture2D(uNoise,gq*5.7).b*.15; gGr=clamp(uGrime*1.2*smoothstep(2.6,.2,gy+(nn-.5)*1.5)*smoothstep(.10,.75,nn+uGrime*.32),0.,.9); diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.12,.10,.085),vec3(.36,.34,.31),smoothstep(.40,.95,nn+gy*.05)*.7),gGr); }
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.90,.93,.97),max(k,bt)); }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,.96,gGr);`)
       .replace('#include <fog_fragment>', `gl_FragColor.rgb=applyFog(gl_FragColor.rgb,vWP);`);
   };
-  m.customProgramCacheKey = () => 'snowpatch';
+  m.customProgramCacheKey = () => 'snowpatch3' + !!grime;
   return m;
 }
 

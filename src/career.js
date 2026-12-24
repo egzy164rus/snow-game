@@ -58,3 +58,5 @@ export function settle(c, w, r) { // r: {job, ok, pct, late, haul, fines, hits, 
   c.stat.tons += r.haul; c.stat.fines += fines; c.stat.hits += r.hits; if (J) { c.stat.jobs += r.ok ? 1 : 0; c.stat.late += r.late ? 1 : 0; c.rep = clamp(c.rep + (r.ok ? (r.late ? 1 : 4) : -6) - Math.min(4, r.hits), 0, 100); c.xp += r.ok ? 1 : 0; } const stars = J ? (r.ok ? 1 : 0) + (r.ok && !r.late ? 1 : 0) + (r.ok && !r.hits ? 1 : 0) : 0;
   if (J && r.ok) { const b = c.stat.best[J.site] || {}; c.stat.best[J.site] = { stars: Math.max(stars, b.stars || 0) }; if (c.xp % 4 === 0) c.tender = 1; } if (J) w.sites[J.site].cmpl = r.ok ? 0 : w.sites[J.site].cmpl; c.cur = null; return { base, haul, bonus, late, fines, total, stars };
 }
+
+export const WASH = 600;

@@ -49,11 +49,11 @@ export class Flakes {
   constructor(scene, sim, max = 60000) {
     this.max = max; this.sim = sim; this.off = new THREE.Vector3(); const g = this.g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const s = new Float32Array(max * 4); for (let i = 0; i < s.length; i++) s[i] = Math.random(); g.setAttribute('sd', new THREE.InstancedBufferAttribute(s, 4)); g.instanceCount = 0;
-    this.u = Object.assign({ uOff: { value: this.off }, uC: { value: new THREE.Vector3() }, uSize: { value: .006 }, uVel: { value: new THREE.Vector3() }, sMap: { value: null }, sOcc: { value: sim.occMain.texture }, uD: { value: new THREE.Vector3(0, -1, 0) }, uOuterH: { value: 0 }, uPx: { value: 1e-3 }, uTurb: { value: 1 } }, G);
+    this.u = Object.assign({ uOff: { value: this.off }, uC: { value: new THREE.Vector3() }, uSize: { value: .006 }, uVel: { value: new THREE.Vector3() }, sMap: { value: null }, sOcc: { value: sim.occMain.texture }, uD: { value: new THREE.Vector3(0, -1, 0) }, uOuterH: { value: 0 }, uPx: { value: 1e-3 }, uNear: { value: .25 }, uTurb: { value: 1 } }, G);
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: this.u,
       vertexShader: `${GLSL_COMMON}${GLSL_ATMO}
-        attribute vec4 sd; uniform vec3 uOff,uC,uVel,uD; uniform float uSize,uOuterH,uPx,uTurb; uniform sampler2D sMap,sOcc; varying vec2 vQ; varying float vA,vB; varying vec3 vCol;
+        attribute vec4 sd; uniform vec3 uOff,uC,uVel,uD; uniform float uSize,uOuterH,uPx,uTurb,uNear; uniform sampler2D sMap,sOcc; varying vec2 vQ; varying float vA,vB; varying vec3 vCol;
         void main(){
           vec3 B=vec3(30.,14.,30.); float sf=.75+.5*sd.w;
           vec3 p=fract(sd.xyz+uOff*vec3(.8+.4*sd.w,sf,.8+.4*sd.w)/B+vec3(0.,0.,0.));
@@ -65,7 +65,7 @@ export class Flakes {
           float ok=step(y0,p.y)*(max(ob.x,ob.y)<1.&&oc>p.y+.1?0.:1.);
           vec4 mv=viewMatrix*vec4(p,1.); float d=-mv.z; float sz=uSize*(.55+.9*sd.z*sd.z);
           /* боке у самых близких, минимум ~1px у дальних с сохранением энергии */
-          float coc=abs(1./max(d,.1)-1./5.)*.010*d; float s2=max(sz+coc,uPx*d*.62); vA=min(1.,(sz*sz)/(s2*s2)*2.6)*smoothstep(.25,.7,d)*smoothstep(15.,10.,length(p.xz-uC.xz))*ok; vB=clamp(coc/sz*.4,0.,1.);
+          float coc=abs(1./max(d,.1)-1./5.)*.010*d; float s2=max(sz+coc,uPx*d*.62); vA=min(1.,(sz*sz)/(s2*s2)*2.6)*smoothstep(uNear,uNear*1.4+.35,d)*smoothstep(15.,10.,length(p.xz-uC.xz))*ok; vB=clamp(coc/sz*.4,0.,1.);
           vec3 vv=(viewMatrix*vec4(uVel,0.)).xyz; float vl=length(vv.xy); vec2 dir=vl>1e-3?vv.xy/vl:vec2(0.,1.); float st=1.+min(vl*.014/(s2*2.),5.);
           vec2 q=position.xy; vec2 o=(dir*q.y*st+vec2(dir.y,-dir.x)*q.x)*s2; mv.xy+=o; vA/=sqrt(st); vQ=q;
           vec3 v=normalize(p-cameraPosition); float phs=.55+1.5*pow(max(dot(v,uSunDir),0.),6.); float tw=.7+.6*pow(abs(sin(T*3.*(sd.x+.4)+ph)),8.);
