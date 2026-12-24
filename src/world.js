@@ -23,6 +23,7 @@ export const SITES = {
   yard: { area: 1180, w: { morning: 1.3, day: .7, evening: 1.1, night: .5 }, who: 'жильцы', why: { morning: 'утром люди не выедут со стоянки', day: 'двор завален, жалуются на проход к подъездам', evening: 'вечером негде поставить машины', night: 'к утру двор должен быть проезжим' } },
   road: { area: 1300, w: { morning: 1.8, day: 1.2, evening: 1.7, night: .8 }, who: 'водители', why: { morning: 'утренний час пик, автобусы встают', day: 'движение затруднено', evening: 'вечерний час пик, растёт пробка', night: 'ночью проще убрать, пока улица пустая' } },
   rink: { area: 1000, w: { morning: .4, day: .8, evening: 1.3, night: .5 }, who: 'тренеры', why: { morning: 'утром тренировка', day: 'днём дети на льду', evening: 'вечером матч', night: 'лёд нужно подготовить к утру' } },
+  base: { area: 1200, w: { morning: 0, day: 0, evening: 0, night: 0 }, who: '', why: {} },
   pitch: { area: 1056, w: { morning: .4, day: 1, evening: .8, night: .4 }, who: 'футболисты', why: { morning: 'поле нужно к дневной тренировке', day: 'команда ждёт поле', evening: 'вечером игра под прожекторами', night: 'поле завалено, завтра матч' } },
 };
 export const part = h => { h = ((h % 24) + 24) % 24; return h < 5 ? 'night' : h < 11 ? 'morning' : h < 17 ? 'day' : h < 22 ? 'evening' : 'night'; };

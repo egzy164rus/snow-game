@@ -7,11 +7,14 @@ export const keyName = c => ({ Space: 'Пробел', ShiftLeft: 'Shift', ShiftR
 const PAD = { 0: 'a', 1: 'b', 2: 'c', 3: 'cam', 8: 'radio', 9: 'pause', 10: 'lock', 12: 'up', 13: 'dn', 14: 'zone', 15: 'next' };
 const DEF = { steer: 'wheel', size: 1, sens: 1, gear: 'auto', vib: true, voice: true, camS: 1, wsize: 1, wop: .95, fps: false, ping: true, tips: 0, lay: {}, keys: {}, axes: null, padB: {} };
 
+/* Ход экранного руля в одну сторону, градусов (полтора оборота от упора до упора), и мягкий отклик около центра */
+export const LOCK = 270;
+const soft = (v, k = .5) => { const a = Math.min(1, Math.abs(v)); return Math.sign(v) * a * (1 - k + k * a * a); };
 const ZERO = { gas: 0, brake: 0, q: 0, sx: 0, sy: 0, bl: 0, bt: 0, hs: 0, hr: 0, hy: 0 };
 export const GEAR = ['P', 'R', 'N', 'D'];
 export class Controls {
   constructor(api) {
-    this.api = api; this.keys = {}; this.t = { ...ZERO }; this.sel = 'D'; this.ang = 0; this.av = 0; this.vis = 0; this.held = false; this.gy = 0; this.gy0 = null; this.gyOn = false; this.pb = {}; this.bind = null;
+    this.api = api; this.keys = {}; this.t = { ...ZERO }; this.sel = 'D'; this.ang = 0; this.av = 0; this.vis = 0; this.kx = 0; this.gx = 0; this.held = false; this.gy = 0; this.gy0 = null; this.gyOn = false; this.pb = {}; this.bind = null;
     try { this.o = { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { this.o = { ...DEF }; }
     addEventListener('keydown', e => this.down(e)); addEventListener('keyup', e => { const a = this.map(e.code); if (a) this.keys[a] = false; }); addEventListener('blur', () => { this.keys = {}; this.release(); }); addEventListener('gamepadconnected', e => api.toast(`Подключено: ${e.gamepad.id.split('(')[0].trim()}`));
   }
@@ -32,7 +35,7 @@ export class Controls {
   buzz(ms) { if (!this.o.vib) return; try { navigator.vibrate?.(ms); for (const p of navigator.getGamepads?.() || []) p?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms * 2, strongMagnitude: .7, weakMagnitude: .4 }); } catch { /* устройство без вибрации */ } }
 
   /* наклон телефона */
-  async gyro(on) { if (!on) { this.gyOn = false; removeEventListener('deviceorientation', this._g); return true; } const D = globalThis.DeviceOrientationEvent; if (!D) return false; if (D.requestPermission) { try { if (await D.requestPermission() !== 'granted') return false; } catch { return false; } } this._g ||= e => { const a = screen.orientation?.angle ?? globalThis.orientation ?? 0; let v = a === 90 ? e.beta : a === 270 || a === -90 ? -e.beta : e.gamma; if (v == null) return; this.gyRaw = v; if (this.gy0 === null) this.gy0 = v; this.gy = clamp((v - this.gy0) / 26, -1, 1); }; removeEventListener('deviceorientation', this._g); addEventListener('deviceorientation', this._g); this.gyOn = true; this.gy0 = null; return true; }
+  async gyro(on) { if (!on) { this.gyOn = false; removeEventListener('deviceorientation', this._g); return true; } const D = globalThis.DeviceOrientationEvent; if (!D) return false; if (D.requestPermission) { try { if (await D.requestPermission() !== 'granted') return false; } catch { return false; } } this._g ||= e => { const a = screen.orientation?.angle ?? globalThis.orientation ?? 0; let v = a === 90 ? e.beta : a === 270 || a === -90 ? -e.beta : e.gamma; if (v == null) return; this.gyRaw = v; if (this.gy0 === null) this.gy0 = v; this.gy = clamp((v - this.gy0) / 34, -1, 1); }; removeEventListener('deviceorientation', this._g); addEventListener('deviceorientation', this._g); this.gyOn = true; this.gy0 = null; return true; }
   center() { this.gy0 = this.gyRaw ?? null; }
 
   /* геймпад или руль: возвращает оси, кнопки обрабатывает сам */
@@ -41,7 +44,7 @@ export class Controls {
     for (const p of ps) {
       if (!p || !p.connected) continue; const dz = (v, d = .1) => Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d), bt = i => p.buttons[i]?.value || 0, A = this.o.axes; r.on = true;
       if (A && A.id === p.id) { const g = (k, two) => { const q = A[k]; if (!q) return 0; const v = ((p.axes[q.i] ?? 0) - q.rest) / (q.to - q.rest || 1); return two ? clamp(v, -1, 1) : clamp(v, 0, 1); }; r.x += dz(g('steer', true), .015); r.gas += g('gas') > .04 ? g('gas') : 0; r.brake += g('brake') > .04 ? g('brake') : 0; }
-      else if (p.mapping === 'standard') { r.x += dz(p.axes[0] || 0); r.gas += bt(7); r.brake += bt(6); r.q += bt(5) - bt(4); this.api.look(dz(p.axes[2] || 0, .15), dz(p.axes[3] || 0, .15)); if (bt(11) > .5) this.api.look(0, 0, true); }
+      else if (p.mapping === 'standard') { r.x += soft(dz(p.axes[0] || 0), .6); r.gas += bt(7); r.brake += bt(6); r.q += bt(5) - bt(4); this.api.look(dz(p.axes[2] || 0, .15), dz(p.axes[3] || 0, .15)); if (bt(11) > .5) this.api.look(0, 0, true); }
       else { r.x += dz(p.axes[0] || 0, .02); const v = [2, 5].map(i => p.axes[i] ?? 1); r.gas += v[0] < .92 && v[0] !== 0 ? (1 - v[0]) / 2 : 0; r.brake += v[1] < .92 && v[1] !== 0 ? (1 - v[1]) / 2 : 0; }
       p.buttons.forEach((b, i) => { const k = p.index + ':' + i, was = this.pb[k]; this.pb[k] = b.pressed; if (b.pressed && !was) { if (this.bindPad) { const f = this.bindPad; this.bindPad = null; f(i); return; } const a = this.o.padB[i] || (p.mapping === 'standard' || !A ? PAD[i] : null); if (a) this.fire(a); } });
     }
@@ -51,18 +54,19 @@ export class Controls {
   learn(k, done) { const get = () => [...(navigator.getGamepads?.() || [])].filter(Boolean), base = get().map(p => [...p.axes]); if (!base.length) return done(false); const t0 = performance.now(); let best = null; const f = () => { get().forEach((p, n) => p.axes.forEach((v, i) => { const d = Math.abs(v - (base[n]?.[i] ?? 0)); if (d > .35 && (!best || d > best.d)) best = { d, i, to: v, rest: base[n][i], id: p.id }; })); if (performance.now() - t0 < 3200) return requestAnimationFrame(f); if (!best) return done(false); const A = this.o.axes?.id === best.id ? this.o.axes : { id: best.id }; A[k] = { i: best.i, to: best.to, rest: k === 'steer' ? 0 : best.rest }; this.o.axes = A; this.save(); done(true); }; f(); }
 
   read(dt) {
-    const K = a => this.keys[a] ? 1 : 0, t = this.t, o = this.o, p = this.pad(); if (!this.held) { /* возврат к центру: пружина с демпфером */ for (let i = 0, h = dt / 3; i < 3; i++) { this.av += (-this.ang * 150 - this.av * 21) * h; this.ang += this.av * h; } if (Math.abs(this.ang) < .3 && Math.abs(this.av) < 4) this.ang = this.av = 0; } else this.av = 0;
-    this.vis += (this.ang - this.vis) * (1 - Math.exp(-dt * 26));
+    const K = a => this.keys[a] ? 1 : 0, t = this.t, o = this.o, p = this.pad(); if (!this.held) { /* возврат к центру: на ходу руль сам плавно раскручивается, на месте почти стоит, можно перехватить */ const v = Math.abs(this.api.speed?.() ?? 3), k = clamp(.12 + v / 2.5, 0, 1), rate = -clamp(this.ang * 3.4, -430, 430) * k; this.av += (rate - this.av) * (1 - Math.exp(-dt * 9)); this.ang += this.av * dt; if (Math.abs(this.ang) < .5 && Math.abs(this.av) < 8) this.ang = this.av = 0; } else this.av = 0;
+    this.vis += (this.ang - this.vis) * (1 - Math.exp(-dt * 18));
     if (K('fwd') && this.sel !== 'D' || K('back') && (this.sel === 'P' || this.sel === 'N') || o.steer === 'stick' && t.sy && this.sel !== 'D') this.setGear('D');
-    const wheel = clamp(this.ang / 140 * o.sens, -1, 1), sx = o.steer === 'stick' ? t.sx : 0, gy = o.steer === 'gyro' && this.gyOn ? clamp(this.gy * o.sens * 1.15, -1, 1) : 0, x = clamp(K('right') - K('left') + wheel + sx + gy + p.x, -1, 1);
+    const wheel = soft(clamp(this.vis / LOCK * o.sens, -1, 1)), sx = o.steer === 'stick' ? soft(t.sx, .6) : 0, kt = K('right') - K('left'); /* клавиши крутят руль постепенно, а не бросают его в упор */ { const d = kt - this.kx, r = (kt === 0 || kt * this.kx < 0 ? 3.2 : 1.25) * dt; this.kx += clamp(d, -r, r); }
+    { const g = o.steer === 'gyro' && this.gyOn ? this.gy * o.sens : 0, a = Math.abs(g) < .04 ? 0 : (g - Math.sign(g) * .04) / .96; this.gx += (soft(clamp(a, -1, 1), .55) - this.gx) * (1 - Math.exp(-dt * 7)); } const x = clamp(this.kx + wheel + sx + this.gx + p.x, -1, 1);
     let y = K('fwd') - K('back') + (o.steer === 'stick' ? t.sy : 0); const gas = clamp(t.gas + p.gas, 0, 1); y += gas * (this.rev ? -1 : 1); const nt = this.sel === 'P' || this.sel === 'N'; const brake = clamp(t.brake + p.brake, 0, 1); this.pdown = gas > .05 || brake > .05;
-    return { x, y: clamp(y, -1, 1), q: clamp(K('qr') - K('ql') + t.q + p.q, -1, 1), brake, hand: this.sel === 'P' || !!K('hand'), back: this.rev, neutral: nt, manual: o.gear === 'manual', bl: clamp(K('bu') - K('bd') + t.bl, -1, 1), bt: t.bt, hs: t.hs, hr: t.hr, hy: t.hy };
+    return { x, wa: clamp(o.steer === 'wheel' ? this.kx + this.vis / LOCK + p.x : x, -1, 1), y: clamp(y, -1, 1), q: clamp(K('qr') - K('ql') + t.q + p.q, -1, 1), brake, hand: this.sel === 'P' || !!K('hand'), back: this.rev, neutral: nt, manual: o.gear === 'manual', bl: clamp(K('bu') - K('bd') + t.bl, -1, 1), bt: t.bt, hs: t.hs, hr: t.hr, hy: t.hy };
   }
 
   /* экранные органы управления */
   mount(root) {
-    const $ = q => root.querySelector(q), w = $('#wheel'), S = w; let id = null, last = 0; const at = e => { const r = w.getBoundingClientRect(); return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2) * 180 / Math.PI; };
-    w.onpointerdown = e => { if (this.edit) return; id = e.pointerId; w.setPointerCapture(id); last = at(e); this.held = true; this.api.wake(); }; w.onpointermove = e => { if (e.pointerId !== id) return; const a = at(e); let d = a - last; if (d > 180) d -= 360; if (d < -180) d += 360; last = a; this.ang = clamp(this.ang + d, -140, 140); w.setAttribute('aria-valuenow', Math.round(this.ang)); }; w.onpointerup = w.onpointercancel = e => { if (e.pointerId === id) { id = null; this.held = false; } }; this.w = S;
+    const $ = q => root.querySelector(q), w = $('#wheel'), S = w; let id = null, last = 0; const at = e => { const r = w.getBoundingClientRect(), X = e.clientX - r.left - r.width / 2, Y = e.clientY - r.top - r.height / 2; return Math.hypot(X, Y) < r.width * .11 ? null : Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2) * 180 / Math.PI; };
+    w.onpointerdown = e => { if (this.edit) return; id = e.pointerId; w.setPointerCapture(id); last = at(e); this.held = true; this.api.wake(); }; w.onpointermove = e => { if (e.pointerId !== id) return; const a = at(e); if (a === null) { last = null; return; } if (last === null) { last = a; return; } let d = a - last; if (d > 180) d -= 360; if (d < -180) d += 360; last = a; this.ang = clamp(this.ang + d, -LOCK, LOCK); w.setAttribute('aria-valuenow', Math.round(this.ang)); }; w.onpointerup = w.onpointercancel = e => { if (e.pointerId === id) { id = null; this.held = false; } }; this.w = S;
     const pedal = (el, k) => { const f = e => { const r = el.getBoundingClientRect(), v = clamp(.4 + .75 * (1 - (e.clientY - r.top) / r.height), .4, 1); this.t[k] = v; el.style.setProperty('--p', v); el.classList.add('dn'); }; let pid = null; el.onpointerdown = e => { if (this.edit) return; pid = e.pointerId; el.setPointerCapture(pid); this.buzz(8); f(e); this.api.wake(); }; el.onpointermove = e => { if (e.pointerId === pid) f(e); }; el.onpointerup = el.onpointercancel = e => { if (e.pointerId !== pid) return; pid = null; this.t[k] = 0; el.style.setProperty('--p', 0); el.classList.remove('dn'); }; };
     pedal($('#pGas'), 'gas'); pedal($('#pBrake'), 'brake');
     { const L = $('#lev'); let lp = null; const f = e => { const q = L.getBoundingClientRect(); this.setGear(GEAR[clamp(Math.floor((e.clientY - q.top) / q.height * 4), 0, 3)]); }; L.onpointerdown = e => { if (this.edit) return; lp = e.pointerId; L.setPointerCapture(lp); this.api.wake(); f(e); }; L.onpointermove = e => { if (e.pointerId === lp) f(e); }; L.onpointerup = L.onpointercancel = () => { lp = null; }; }

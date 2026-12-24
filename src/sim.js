@@ -355,7 +355,7 @@ export class SnowSim {
   physTex(res) {
     const rz = res / 2, dx = LX / res, d = new Float32Array(res * rz), lv = this.level;
     for (let j = 0; j < rz; j++) { const z = (j + .5) * dx - HZ; for (let i = 0; i < res; i++) d[j * res + i] = ground((i + .5) * dx - HX, z); }
-    if (lv) for (const o of lv.solids) {
+    if (lv) for (const o of lv.solids) { if (o.soft) continue;
       const R = Math.hypot(o.hx, o.hz), c = Math.cos(o.yaw || 0), s = Math.sin(o.yaw || 0);
       const i0 = Math.max(0, Math.floor((o.x - R + HX) / dx)), i1 = Math.min(res - 1, Math.ceil((o.x + R + HX) / dx)), j0 = Math.max(0, Math.floor((o.z - R + HZ) / dx)), j1 = Math.min(rz - 1, Math.ceil((o.z + R + HZ) / dx));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = (i + .5) * dx - HX - o.x, z = (j + .5) * dx - HZ - o.z; if (Math.abs(x * c - z * s) <= Math.max(o.hx, dx * .75) && Math.abs(x * s + z * c) <= Math.max(o.hz, dx * .75)) d[j * res + i] = ground(o.x, o.z) + (o.h || 1); }
@@ -363,6 +363,14 @@ export class SnowSim {
     const t = new THREE.DataTexture(d, res, rz, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; return t;
   }
   setLevel(lv) { this.level = lv; this.gTex.dispose(); this.gTex = this.physTex(this.res); this.U.sGround.value = this.gTex; this.expoAge = 0; this.expoInit = false; }
+  /* предмет повален или убран: заново считаем рельеф только вокруг него */
+  reground(b) {
+    const res = this.res, rz = res / 2, dx = LX / res, d = this.gTex.image.data, lv = this.level; for (const h of b.hits) { if (!h.hx) continue; const R = Math.hypot(h.hx, h.hz) + .3, I = v => clamp(Math.floor((v + HX) / dx), 0, res - 1), J = v => clamp(Math.floor((v + HZ) / dx), 0, rz - 1), near = lv.solids.filter(o => !o.soft && Math.hypot(o.x - h.x, o.z - h.z) < R + Math.hypot(o.hx, o.hz));
+      for (let j = J(h.z - R); j <= J(h.z + R); j++) for (let i = I(h.x - R); i <= I(h.x + R); i++) { const X = (i + .5) * dx - HX, Z = (j + .5) * dx - HZ; let g = ground(X, Z); for (const o of near) { const c = Math.cos(o.yaw || 0), s = Math.sin(o.yaw || 0), x = X - o.x, z = Z - o.z; if (Math.abs(x * c - z * s) <= Math.max(o.hx, dx * .75) && Math.abs(x * s + z * c) <= Math.max(o.hz, dx * .75)) g = ground(o.x, o.z) + (o.h || 1); } d[j * res + i] = g; } }
+    this.gTex.needsUpdate = true;
+  }
+  /* под крышами снега нет: прямоугольники [x0, z0, x1, z1] */
+  clearRects(list) { const r = this.r, k = this.res / LX, col = r.getClearColor(new THREE.Color()), al = r.getClearAlpha(); r.setClearColor(0, 0); for (const t of [this.A, this.B]) { t.scissorTest = true; for (const [a, b, c, d] of list) { t.scissor.set(Math.round((a + HX) * k), Math.round((b + HZ) * k), Math.round((c - a) * k), Math.round((d - b) * k)); r.setRenderTarget(t); r.clear(true, false, false); } t.scissorTest = false; t.scissor.set(0, 0, this.res, this.res / 2); } r.setRenderTarget(null); r.setClearColor(col, al); this.full = true; }
   _runLocal(rect, iters, wide) {
     const W = Math.max(2, Math.round(3 * this.res / 1024));
     if (rect[2] <= 0 || rect[3] <= 0) return;
