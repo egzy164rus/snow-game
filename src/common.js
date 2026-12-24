@@ -82,6 +82,7 @@ export const G = {
   uSpotP: { value: new THREE.Vector3() }, uSpotD: { value: new THREE.Vector3(0, 0, 1) }, uSpotC: { value: new THREE.Color(0, 0, 0) },
   uBeaP: { value: new THREE.Vector3() }, uBeaC: { value: new THREE.Color(0, 0, 0) },
   uVeh: { value: new THREE.Vector4(0, 0, 1, 0) }, uVehS: { value: new THREE.Vector3(1, 1, 0) },
+  uCar: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(999, 0, 1, 0)) }, uCarS: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(1, 1, 0)) }, uRut: { value: 0 },
   uTrk: { value: new THREE.Vector4(0, 0, 1, 0) }, uTrkS: { value: new THREE.Vector3(1, 1, 0) },
   uGT: { value: null },
   uNoise: { value: null },

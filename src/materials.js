@@ -3,6 +3,9 @@ import { LX, LZ, HX, HZ, G, GLSL_COMMON, GLSL_ATMO, GLSL_SNOWLIT } from './commo
 
 const lightU = () => Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.lights), G);
 
+/* за границей объекта улицу накатали машины: колеи и сбитый снег между ними */
+const RUT = `uniform float uRut; float rut(vec2 p){ if(uRut<.5||abs(p.y)>7.) return 1.; float l=abs(abs(abs(p.y)-3.5)-1.75),t=abs(l-.78); return mix(1.,mix(.18,.62,smoothstep(.12,.34,t)),smoothstep(7.,6.5,abs(p.y))); }`;
+
 /* ================= Поверхность снега ================= */
 export function snowSurfaceMaterial(sim) {
   const uniforms = Object.assign(lightU(), {
@@ -15,10 +18,10 @@ export function snowSurfaceMaterial(sim) {
       #include <common>
       #include <shadowmap_pars_vertex>
       ${GLSL_COMMON}
-      uniform sampler2D sMap; uniform float uOuterH; varying vec3 vP;
+      uniform sampler2D sMap; uniform float uOuterH; varying vec3 vP; ${RUT}
       void main(){
         vec2 p=position.xz; vec2 ed=HXZ-abs(p); float e=1.-smoothstep(.15,1.,min(ed.x,ed.y));
-        float h=mix(textureLod(sMap,clamp(p/LXZ+.5,0.,1.),0.).x,uOuterH*driftNoise(p),e);
+        float h=mix(textureLod(sMap,clamp(p/LXZ+.5,0.,1.),0.).x,uOuterH*driftNoise(p)*rut(p),e);
         vP=vec3(p.x,ground(p)+h+position.y,p.y);
         vec4 worldPosition=vec4(vP,1.); vec3 transformedNormal=(viewMatrix*vec4(0.,1.,0.,0.)).xyz;
         #include <shadowmap_vertex>
@@ -34,7 +37,7 @@ export function snowSurfaceMaterial(sim) {
       ${GLSL_ATMO}
       ${GLSL_SNOWLIT}
       uniform sampler2D sMap,sNrm,uAlb,uMask; uniform float uOuterH,uOuterD,uZoneA,uDirt; uniform int uView; uniform vec4 uVeh,uTrk; uniform vec3 uVehS,uTrkS;
-      float boxAO(vec2 p,vec4 v,vec3 s){ vec2 q=p-v.xy; q=abs(vec2(q.x*v.z-q.y*v.w,q.x*v.w+q.y*v.z))-s.xy+.35; float d=length(max(q,0.))+min(max(q.x,q.y),0.); return 1.-s.z*smoothstep(.95,-.25,d); } varying vec3 vP;
+      float boxAO(vec2 p,vec4 v,vec3 s){ vec2 q=p-v.xy; q=abs(vec2(q.x*v.z-q.y*v.w,q.x*v.w+q.y*v.z))-s.xy+.35; float d=length(max(q,0.))+min(max(q.x,q.y),0.); return 1.-s.z*smoothstep(.95,-.25,d); } uniform vec4 uCar[4]; uniform vec3 uCarS[4]; ${RUT} varying vec3 vP;
       vec3 heat(float t){ t=clamp(t,0.,1.)*4.; vec3 a=vec3(.10,.20,.52),b=vec3(.05,.50,.62),c=vec3(.38,.72,.36),d=vec3(.98,.78,.18),e=vec3(.86,.18,.10); return t<1.?mix(a,b,t):t<2.?mix(b,c,t-1.):t<3.?mix(c,d,t-2.):mix(d,e,t-3.); }
       void main(){
         vec2 p=vP.xz; vec2 ed=HXZ-abs(p); float e=1.-smoothstep(.15,1.,min(ed.x,ed.y));
@@ -42,9 +45,9 @@ export function snowSurfaceMaterial(sim) {
         s=texture2D(sMap,uv); n=texture2D(sNrm,uv);
         /* на отвесных стенках следа — сглаженная нормаль и шум, спроецированный сбоку */
         float steep=smoothstep(.55,.85,length(n.xy)); vec4 nb=texture2D(sNrm,uv,2.2); n=mix(n,vec4(nb.xy*min(1.25,.97/max(length(nb.xy),1e-3)),mix(n.z,nb.z,.7),nb.w),steep*.85);
-        vec2 e2=vec2(.12,0.); float dc=driftNoise(p);
+        vec2 e2=vec2(.12,0.); float dc=driftNoise(p)*rut(p);
         float g0=ground(p)+uOuterH*dc;
-        vec2 on=-vec2(ground(p+e2)+uOuterH*driftNoise(p+e2)-g0,ground(p+e2.yx)+uOuterH*driftNoise(p+e2.yx)-g0)/e2.x;
+        vec2 on=-vec2(ground(p+e2)+uOuterH*driftNoise(p+e2)*rut(p+e2)-g0,ground(p+e2.yx)+uOuterH*driftNoise(p+e2.yx)*rut(p+e2.yx)-g0)/e2.x;
         on/=sqrt(1.+dot(on,on));
         s=mix(s,vec4(uOuterH*dc,uOuterD,0.,0.),e); n=mix(n,vec4(on,1.,1.),e);
         float dist=length(cameraPosition-vP), px=max(length(dFdx(p)),length(dFdy(p)));
@@ -55,7 +58,7 @@ export function snowSurfaceMaterial(sim) {
         float loose=mix(s.z,.75,steep), pack=smoothstep(.15,.45,s.y);
         vec2 dn=(t1.rg-.5)*.10*(1.-.6*pack)+(t2.rg-.5)*(.10+.42*loose)*near+(t3.rg-.5)*(.16+.30*loose)*near*(1.-.5*pack);
         vec3 N; N.xz=n.xy+dn; N.y=sqrt(max(1.-dot(n.xy,n.xy),.02)); N=normalize(N);
-        float ao=n.z*(1.-.22*loose*(1.-t2.b)*near)*boxAO(p,uVeh,uVehS)*boxAO(p,uTrk,uTrkS);
+        float ao=n.z*(1.-.22*loose*(1.-t2.b)*near)*boxAO(p,uVeh,uVehS)*boxAO(p,uTrk,uTrkS); for(int i=0;i<4;i++) if(uCarS[i].z>0.) ao*=boxAO(p,uCar[i],uCarS[i]);
         vec4 mk=texture2D(uMask,uv);
         float vis=n.w*getShadowMask();
         vec3 c=snowLit(vP,N,ao,vis,s.y,s.w*(1.-mk.g),loose,px);

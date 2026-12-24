@@ -4,7 +4,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { G, LX, LZ, HX, HZ, rng, lerp, clamp, smooth, setGround, ground } from './common.js';
 import { capMaterial, patchStd } from './materials.js';
 import { canvasTex, barkTex, woodTex, branchTex, branchGeo, pillowGeo, domeGeo } from './procgeo.js';
-import { mats, parkedCar } from './machines.js';
+import { mats } from './machines.js';
+import { parkedCar } from './cars.js';
 
 /* ================= общие ресурсы ================= */
 let R0 = null;
@@ -87,7 +88,7 @@ export const LEVELS = [
       const bx = (x, z, c) => { s.box(1.5, 1.25, 1.0, x, .75, z, c); s.box(1.56, .08, 1.06, x, 1.4, z, r.metal); s.cap(1.5, 1, x, 1.44, z, .26); s.solid(x, z, 1.5, 1, 0, 1); }; bx(-23.4, -5.6, r.green); bx(-25.2, -5.6, r.green); }
   },
   { id: 'road', name: 'Улица', kind: 'Городская дорога', brief: 'Четыре полосы, тротуар и остановка после ночного снегопада. Работайте плужной машиной под углом, вал у бордюра добирайте ротором или ковшом в самосвал.', time: 'dusk', snow: .24, rate: 2.5, temp: -4, wind: 3, par: 420, pay: 24000, goal: .85, dirt: .55, fleet: ['plow', 'blower', 'backhoe', 'skid'],
-    spawn: { plow: [-24, 2.4, Math.PI * .5], blower: [-26, 6.4, Math.PI * .5], backhoe: [25.5, 8.6, -Math.PI * .5], skid: [-26, -9.2, Math.PI * .5] }, truck: [14, -5.3, Math.PI * -.5],
+    spawn: { plow: [-24, 5.1, Math.PI * .5], blower: [-27, 8.9, Math.PI * .5], backhoe: [25.5, 8.6, -Math.PI * .5], skid: [-26, -9.2, Math.PI * .5] }, truck: [22.4, -5.3, Math.PI * -.5],
     zone: (x, z) => inR(x, z, -HX + .3, HX - .3, -7, 7) || inR(x, z, -HX + .3, HX - .3, -10.4, -7.3),
     ground: (x, z) => { const a = Math.abs(z); return .14 * curb(a - 7.1) - .05 * smooth(2, 7, a) * (1 - curb(a - 7.1)); },
     paint: (x, R) => { lawn(x, R); asphalt(x, -HX, -7.1, LX, 14.2, '#343639'); pavers(x, -HX, -10.5, LX, 3.4, '#6f7072', '#808286'); pavers(x, -HX, 7.1, LX, 3.4, '#6f7072', '#808286'); x.fillStyle = '#9b9da0'; for (let i = 0; i < 62; i++) for (const z of [-7.18, 7.02]) x.fillRect(-HX + i, z, .97, .18); x.fillStyle = '#e4e4de'; x.fillRect(-HX, -.18, LX, .12); x.fillRect(-HX, .08, LX, .12); for (let i = 0; i < 11; i++) for (const z of [-3.55, 3.45]) if (Math.abs(-HX + i * 6 + 1.5 + 14) > 3) x.fillRect(-HX + i * 6, z, 3, .12); for (let i = 0; i < 14; i++) x.fillRect(-16, -6.8 + i, 4, .5); x.fillStyle = '#d8a51e'; for (let i = 0; i < 9; i++) x.fillRect(3 + i * 1.3, -6.9 + (i % 2) * .5, 1.2, .14); },
@@ -96,7 +97,6 @@ export const LEVELS = [
       s.lamp(-20, 7.75, Math.PI, 7, 2); s.lamp(-3, -7.75, 0, 7, 2); s.lamp(13, 7.75, Math.PI, 7, 2); s.lamp(26, -7.75, 0, 7, 2);
       /* остановка */ s.box(5.4, .1, 1.9, 8, 2.62, -11.6, r.blueM); s.cap(5.3, 1.85, 8, 2.67, -11.6, .30); const gm = new THREE.MeshStandardMaterial({ color: 0x9fb8c4, transparent: true, opacity: .32, roughness: .08 }); patchStd(gm); s.box(5.2, 2, .05, 8, 1.4, -12.35, gm, 0, 0); for (const a of [-1, 1]) { s.box(.05, 2, 1.4, 8 + a * 2.6, 1.4, -11.7, gm, 0, 0); s.box(.09, 2.5, .09, 8 + a * 2.55, 1.35, -10.95, r.metal); } s.box(3.4, .07, .42, 8, .62, -12, r.mWood); s.solid(8, -11.7, 5.4, 1.5, 0, 1, { name: 'остановку' });
       const sign = (x, z, c, y = 2.5) => { s.box(.07, y, .07, x, y / 2 + .12, z, r.metal); const d = new THREE.Mesh(new THREE.BoxGeometry(.65, .65, .04), c); d.position.set(x, y + .25, z); s.add(d); s.pole(x, z, .1); }; sign(-11.6, -7.6, r.blueM); sign(-16.4, 7.6, r.blueM); sign(4.6, -7.7, r.yel);
-      for (let i = 0; i < 5; i++) for (const X of [-34.5, 34.5]) { s.box(1.7, .22, .08, X, .95, -5.4 + i * 2.7, i % 2 ? r.red : r.white, Math.PI / 2); s.box(.08, .95, .08, X, .5, -5.4 + i * 2.7, r.metal); }
       s.bare([[-24, 11.6, 7], [-8, 11.8, 8], [6, 12, 7.4], [-20, -12.4, 7], [21, -12.4, 7.8]]); s.spruces([[-15, 13, 6], [15, 12.6, 6.8], [24, 13.2, 5.6], [-29, -12.8, 5.8], [-8, -13, 5.2], [40, 12.8, 7], [46, -12.6, 6], [-42, 12.6, 7], [-46, -12.8, 6.4], [54, 13, 7], [-56, 13, 6]]); }
   },
   { id: 'rink', name: 'Каток', kind: 'Ледовый стадион', brief: 'До матча надо снять снег со льда. Сквозь борта его не вытолкнуть: гоните через ворота по торцам, перебрасывайте ротором или вывозите. В конце залейте лёд ледовым комбайном.', time: 'night', snow: .20, rate: .8, temp: -9, wind: 1, par: 720, pay: 32000, goal: .85, dirt: 0, ice: true, fleet: ['blower', 'dozer', 'backhoe', 'zamboni'],
