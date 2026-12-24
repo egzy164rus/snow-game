@@ -69,16 +69,19 @@ export function snowSurfaceMaterial(sim) {
         }
         /* проталины: мёрзлая земля и трава под тонким слоем */
         float cover=smoothstep(.002,.028,s.x-(1.-t2.b)*.030*(1.-smoothstep(.0,.06,s.x))-(t1.b)*.012*(1.-smoothstep(0.,.05,s.x))+.004);
+        float icy=smoothstep(.62,.76,s.y)*(1.-smoothstep(.045,.075,s.x))*smoothstep(.0015,.004,s.x)*(1.-mk.g)*(1.-s.w*.8), wetA=smoothstep(.25,.8,s.w)*(1.-smoothstep(.004,.02,s.x))*(1.-mk.g);
+        cover*=1.-icy*.88; cover=mix(cover,cover*.15,wetA);
         if(cover<.999){
           vec3 soil=texture2D(uAlb,uv).rgb; float ice=mk.g; vec3 Vv=normalize(cameraPosition-vP);
           soil*=mix(.72+.56*t3.b,1.,ice)*mix(.84+.32*t1.b,1.,ice);
           vec3 Ng=normalize(vec3(n.xy*(1.-ice)+(t2.rg-.5)*mix(.5,.05,ice)+(t3.rg-.5)*mix(.7,.06,ice)*(1.-ice*s.w),1.).xzy);
           float polish=mix(mix(.10,.35,mk.b),mix(.32,1.,s.w),ice);
           soil=mix(soil,soil*.80+vec3(.10,.12,.13),ice*(1.-s.w)*(.35+.65*t2.b));
+          soil*=1.-wetA*.42; soil=mix(soil,soil*.72+vec3(.055,.075,.09),icy*(.55+.45*t2.b)); polish=max(polish,max(wetA*.8,icy*(.55+.35*t1.b))); Ng=normalize(mix(Ng,vec3(n.x*.3,1.,n.y*.3),max(wetA*.9,icy*.8)));
           vec3 gc=soil*(uSunCol*max(dot(Ng,uSunDir),0.)*vis+mix(uAmbGnd,uAmbSky,.8)*ao+lampsN(vP,Ng,0.))*.31831;
           float Fr=.035+.965*pow(1.-max(dot(Vv,Ng),0.),5.); vec3 R=reflect(-Vv,Ng); R.y=abs(R.y);
-          gc+=skyCol(R)*Fr*polish*ao*mix(.35,.9,ice);
-          float sh=mix(60.,900.,polish*ice); vec3 sp=uSunCol*vis*pow(max(dot(normalize(Vv+uSunDir),Ng),0.),sh)*sh*.004;
+          gc+=skyCol(R)*Fr*polish*ao*mix(mix(.35,.85,max(wetA,icy)),.9,ice);
+          float sh=mix(60.,900.,polish*max(ice,max(wetA,icy)*.7)); vec3 sp=uSunCol*vis*pow(max(dot(normalize(Vv+uSunDir),Ng),0.),sh)*sh*.004;
           for(int i=0;i<4;i++){ vec3 l=uLampPos[i]-vP; float d2=dot(l,l); sp+=uLampCol/(d2+1.)*pow(max(dot(normalize(Vv+l*inversesqrt(d2)),Ng),0.),sh)*sh*.012; }
           gc+=sp*polish*(.04+Fr);
           c=mix(gc,c,cover);

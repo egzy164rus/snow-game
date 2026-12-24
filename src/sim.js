@@ -46,6 +46,7 @@ void press(inout vec4 s,vec4 c,float g,out vec2 ex){
   ex=vec2(0.);
   if(c.x>1e3||s.x<1e-4) return;
   float target=max(c.x-g,.002), sq=s.x-target;
+  if(s.x<.06&&s.y>s.x*.70&&s.w<.5) return;          /* наледь: ни отвал, ни колесо её не берут, только реагент и тепло */
   if(sq<=0.) return;
   float rho=s.y/s.x, rq=max(abs(c.w),rho);
   float v1=sq*.26; ex+=vec2(v1,v1*rho);            /* сдвиг в стороны */
@@ -65,7 +66,7 @@ ${GLSL_COMMON}
 ${FLOW}
 ${OFFS}
 out vec4 o;
-uniform vec4 uTool,uToolB; uniform ivec4 uRect; uniform int uStride; uniform float uIce; uniform float uFall,uRhoNew,uDtS,uTemp,uWindK,uSoft,uDepthMax; uniform vec2 uWDir; uniform ivec2 uHop;
+uniform vec4 uTool,uToolB; uniform ivec4 uRect; uniform int uStride; uniform float uIce; uniform float uFall,uRain,uRhoNew,uDtS,uTemp,uWindK,uSoft,uDepthMax; uniform vec2 uWDir; uniform ivec2 uHop;
 #ifdef GLOBAL
 /* ветровая тень: насколько рельеф с наветренной стороны выше точки */
 float shelter(ivec2 p,float y){
@@ -135,7 +136,7 @@ void main(){
     vec2 q=(vec2(p)+.5)*uDx-HXZ-uTool.xy; q=vec2(q.x*uTool.z-q.y*uTool.w,q.x*uTool.w+q.y*uTool.z);
     if(abs(q.x)<uToolB.x&&abs(q.y)<uToolB.y){
       if(uToolB.z<1.5){ if(s.x<.05){ s.x*=.4; s.y*=.4; s.w=1.; } }
-      else { s.w=max(s.w,.7); if(s.x<.05){ s.x*=.985; s.y*=.985; } }
+      else { s.w=max(s.w,.7); float k=s.x<.06?.93:.9985; s.x*=k; s.y*=k; }
     }
   }
 #endif
@@ -162,11 +163,18 @@ void main(){
     rho=min(rho*(1.+min(rate*uDtS,.2)),max(rho,.45));
     s.x=s.y/rho;
   }
+  /* --- дождь: по снегу впитывается, по голому покрытию — плёнка воды, на морозе — наледь --- */
+  if(uRain>0.&&g-ground((vec2(p)+.5)*uDx-HXZ)<.3){
+    if(uTemp<=0.){ s.y+=uRain; s.x+=uRain/.88; }
+    else { float dry=1.-smoothstep(.004,.02,s.x); s.y+=uRain*.6*(1.-dry); s.w=min(1.,s.w+uRain*(120.+900.*dry)); if(s.x<.002){ s.x=.002; s.y=.0018; } }
+  }
   /* --- таяние / замерзание --- */
   if(uTemp>0.&&s.x>1e-4){
     float melt=min(uTemp*5.2e-8*uDtS*(1.+1.5*(1.-ex0)),s.y*.5), rho=s.y/s.x;
     s.y-=melt; s.x=s.y/rho; s.w=min(1.,s.w+melt*60.+uTemp*uDtS*2e-6);
-  }else if(uIce<.5) s.w*=exp(-uDtS*2.e-4*(1.-min(uTemp,0.)*.1));
+    if(s.x<.004&&uRain<=0.){ float k=exp(-uDtS/7000.); s.x*=k; s.y*=k; }
+  }else if(uIce<.5&&s.w>.001){ /* мокрое схватывается: каша превращается в лёд */
+    float k=exp(-uDtS*2.e-4*(1.-min(uTemp,0.)*.1)), dw=s.w*(1.-k), rh=rhoOf(s); s.w*=k; rh=mix(rh,.87,clamp(dw*1.4,0.,1.)*step(rh,.87)); s.x=s.x>1e-5?s.y/rh:s.x; }
 #endif
   s.x=max(s.x,0.); s.y=clamp(s.y,s.x*.03,s.x*.9); s.z=clamp(s.z,0.,1.);
   o=s;
@@ -220,7 +228,7 @@ export class SnowSim {
     this.bands = 4; this.band = 0; this.bandAcc = new Float32Array(4);
     this.contactScene = new THREE.Scene(); this.contactScene.matrixWorldAutoUpdate = true;
     this.cam = new THREE.OrthographicCamera(-60, 60, 60, -60, -200, 200);
-    this.p = { snowRate: 0, temp: -6, wind: new THREE.Vector2(), accel: 60, depthMax: 1.1 };
+    this.p = { snowRate: 0, temp: -6, wind: new THREE.Vector2(), accel: 60, depthMax: 1.6, rain: 0 };
     this.outer = { h: .3, m: .03 };
     this._build();
   }
@@ -242,10 +250,10 @@ export class SnowSim {
     const U = this.U = {
       sState: { value: null }, sGround: { value: this.gTex }, sContact: { value: this.contact.texture }, sExpo: { value: this.expo.texture },
       uRes, uDx, uSticky: { value: 0 }, uFall: { value: 0 }, uRhoNew: { value: .1 }, uDtS: { value: 0 }, uTemp: { value: -6 }, uWindK: { value: 0 }, uSoft: { value: 0 },
-      uWDir: { value: new THREE.Vector2(1, 0) }, uHop: { value: new THREE.Vector2() }, uDepthMax: { value: 1.1 }, sSurf: { value: this.surf.texture }, uNoise: G.uNoise, uSunDir: G.uSunDir, uGT: G.uGT, uTool: { value: new THREE.Vector4() }, uToolB: { value: new THREE.Vector4() }, uRect: { value: new THREE.Vector4() }, uStride: { value: 1 }, uIce: { value: 0 },
+      uWDir: { value: new THREE.Vector2(1, 0) }, uHop: { value: new THREE.Vector2() }, uDepthMax: { value: 1.6 }, uRain: { value: 0 }, sSurf: { value: this.surf.texture }, uNoise: G.uNoise, uSunDir: G.uSunDir, uGT: G.uGT, uTool: { value: new THREE.Vector4() }, uToolB: { value: new THREE.Vector4() }, uRect: { value: new THREE.Vector4() }, uStride: { value: 1 }, uIce: { value: 0 },
     };
     const pick = (...k) => Object.fromEntries(k.map(n => [n, U[n]]));
-    const flowU = ['sState', 'sGround', 'sContact', 'sExpo', 'uNoise', 'uRes', 'uDx', 'uSticky', 'uFall', 'uRhoNew', 'uDtS', 'uTemp', 'uWindK', 'uSoft', 'uWDir', 'uHop', 'uDepthMax', 'uGT', 'uTool', 'uToolB', 'uRect', 'uStride', 'uIce'];
+    const flowU = ['sState', 'sGround', 'sContact', 'sExpo', 'uNoise', 'uRes', 'uDx', 'uSticky', 'uFall', 'uRain', 'uRhoNew', 'uDtS', 'uTemp', 'uWindK', 'uSoft', 'uWDir', 'uHop', 'uDepthMax', 'uGT', 'uTool', 'uToolB', 'uRect', 'uStride', 'uIce'];
     this.mLocal = passMat(stepFrag(false), pick(...flowU));
     this.mGlobal = passMat(stepFrag(true), pick(...flowU));
     this.mSurf = passMat(surfFrag, pick('sState', 'uNoise', 'uDx', 'uGT'));
@@ -260,6 +268,17 @@ export class SnowSim {
       o=vec4(t>y+.12?.04:1.,0.,0.,uA); }`, { uGT: G.uGT, sOcc: { value: this.occ.texture }, uD: { value: new THREE.Vector3(0, -1, 0) }, uA: { value: 1 } }, { transparent: true, blending: THREE.NormalBlending });
     this.mAddDep = passMat(`uniform sampler2D sState,sDep; uniform vec2 uRes; out vec4 o; void main(){ vec4 s=texelFetch(sState,ivec2(gl_FragCoord.xy),0); vec4 d=texture(sDep,gl_FragCoord.xy/uRes);
       s.x+=d.x; s.y+=d.y; s.z=clamp(s.z+(1.-s.z)*clamp(d.x/.03,0.,1.)*.9,0.,1.); o=s; }`, { sState: U.sState, sDep: { value: this.dep.texture }, uRes });
+    /* «прожитое без игрока»: осадки, оседание, оттепель, мороз и работа бригады одной порцией погоды */
+    this.mAge = passMat(GLSL_COMMON + `uniform sampler2D sState,sGround,uMask,uNoise; uniform float uDx,uIce,uRho; uniform vec4 uE,uF; uniform vec2 uWDir; out vec4 o; /* uE: снег м, часы, градусо-часы тепла, мороза; uF: дождь м, бригада, ветер */
+      void main(){ ivec2 p=ivec2(gl_FragCoord.xy); vec2 w=gl_FragCoord.xy*uDx-HXZ; vec4 s=texelFetch(sState,p,0); float g=texelFetch(sGround,p,0).x, g0=ground(w); if(g-g0>.3){ o=s; return; }
+        if(uF.y>0.){ float z=texture(uMask,gl_FragCoord.xy/vec2(textureSize(sState,0))).r; if(z>.5&&texture(uNoise,w*.045+uF.w).b<uF.y*.95){ float k=min(1.,.012/max(s.x,1e-4)); s.x*=k; s.y*=k; s.z=.3; s.w=max(s.w,.0); } }
+        if(uE.x>0.){ float lee=0.; if(uF.z>.5) for(int i=1;i<6;i++){ float d=float(i)*1.1; vec2 q=(w-uWDir*d+HXZ)/uDx; lee=max(lee,smoothstep(.3,1.2,texelFetch(sGround,clamp(ivec2(q),ivec2(0),textureSize(sGround,0)-1),0).x-g0)*(1.-float(i)*.15)); }
+          float a=uE.x*driftNoise(w)*(1.+lee*1.3)*(uF.z>.5?.75+.7*texture(uNoise,w*.06+.2).b:1.)*(1.-smoothstep(1.3,1.6,s.x)); s.x+=a; s.y+=a*uRho; s.z*=exp(-a/.014); if(uIce>.5) s.w*=exp(-a/.012); }
+        if(s.x>1e-4){ float r=s.y/s.x; if(r<.27){ r=mix(r,.27,1.-exp(-uE.y/45.*(1.+s.y*8.))); s.x=s.y/r; } }
+        if(uF.x>0.){ if(uE.z<=0.){ s.y+=uF.x; s.x+=uF.x/.88; } else { float dry=1.-smoothstep(.004,.02,s.x); s.y+=uF.x*.6*(1.-dry); s.w=min(1.,s.w+uF.x*(120.+900.*dry)); if(s.x<.002){ s.x=.002; s.y=.0018; } } }
+        if(uE.z>0.&&s.x>1e-4){ float r=s.y/s.x, m=min(uE.z*1.87e-4,s.y); s.y-=m; s.x=s.y/r; s.w=min(1.,s.w+m*60.+uE.z*.0072); if(s.x<.004&&uF.x<=0.){ float k=exp(-uE.y*.5); s.x*=k; s.y*=k; } }
+        else if(uIce<.5&&s.w>.001&&s.x>1e-5){ float k=exp(-uE.y*.72-uE.w*.072), dw=s.w*(1.-k), r=s.y/s.x; s.w*=k; if(r<.87) r=mix(r,.87,clamp(dw*1.4,0.,1.)); s.x=s.y/r; }
+        s.x=max(s.x,0.); s.y=clamp(s.y,s.x*.03,s.x*.9); o=clamp(s,vec4(0.),vec4(4.,4.,1.,1.)); }`, { sState: U.sState, sGround: U.sGround, uMask: { value: null }, uNoise: G.uNoise, uGT: G.uGT, uDx, uIce: U.uIce, uRho: { value: .1 }, uE: { value: new THREE.Vector4() }, uF: { value: new THREE.Vector4() }, uWDir: { value: new THREE.Vector2(1, 0) } });
     this.mBack = passMat(`uniform sampler2D sState; uniform vec2 uRes; out vec4 o; void main(){ int k=int(uRes.x)/256; ivec2 b=ivec2(gl_FragCoord.xy)*k; vec4 a=vec4(0.); for(int j=0;j<k;j++) for(int i=0;i<k;i++) a+=texelFetch(sState,b+ivec2(i,j),0); o=a/float(k*k); }`, { sState: U.sState, uRes });
     if (!this.splat) this._buildSplats();
     if (!this.occMat) this.occMat = new THREE.ShaderMaterial({
@@ -290,7 +309,7 @@ export class SnowSim {
   }
   /* Высыпать объём vol (м³) снега в точку */
   deposit(x, z, r, vol, rho = .15) {
-    if (Math.abs(x) > HX - .1 || Math.abs(z) > HZ - .1 || this.nSplat >= this.maxSplat) return;
+    if (!(vol > 0 && r > 0 && rho > 0) || !(Math.abs(x) <= HX - .1 && Math.abs(z) <= HZ - .1) || this.nSplat >= this.maxSplat) return;
     r = Math.max(r, .03);
     const dh = Math.min(vol / (Math.PI * r * r / 3) / 1.078, .3)   /* 1,078 — поправка на неровный край комка */, i = this.nSplat++;
     this.sA.array.set([x, z, r, dh], i * 4); this.sB.array[i] = rho;
@@ -308,6 +327,23 @@ export class SnowSim {
     this.outer.h = h; this.outer.m = h * rho; this.full = true; this.gen = (this.gen || 0) + 1;
     for (let i = 0; i < 256 * 128; i++) { this.cpu[i * 4] = h; this.cpu[i * 4 + 1] = h * rho; }
   }
+  /* применить накопленную погоду (порции из world.js) к каждой клетке */
+  age(list, mask, wdir) {
+    const u = this.mAge.uniforms; u.uMask.value = mask; if (wdir) u.uWDir.value.copy(wdir).normalize(); list.forEach((e, i) => { u.uE.value.set(e.f, e.h, e.d, e.z); u.uF.value.set(e.rn, e.c, e.w, (i * .37 + e.c * 7.1) % 1); u.uRho.value = e.f > 0 ? e.m / e.f : .1; this.U.sState.value = this.A.texture; pass(this.r, this.mAge, this.B); [this.A, this.B] = [this.B, this.A];
+      const o = this.outer; o.h += e.f; o.m += e.m; if (o.h > 1e-4) { let r = o.m / o.h; r = Math.max(r, r + (.27 - r) * (1 - Math.exp(-e.h / 45))); o.m = Math.max(0, o.m - e.d * 1.87e-4); o.h = Math.min(1.5, o.m / r); o.m = o.h * r; } });
+    this.mCopy.uniforms.t.value = this.A.texture; pass(this.r, this.mCopy, this.B); this.full = true; this.expoAge = Math.min(this.expoAge, 60);
+  }
+  /* снимок всего поля 1024×512 для сохранения; читается без остановки кадра */
+  snapshot() {
+    const t = this._snap ||= new THREE.WebGLRenderTarget(1024, 512, { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false }), u = this.mResample.uniforms, r = u.r.value.clone(), buf = new Float32Array(1024 * 512 * 4);
+    u.t.value = this.A.texture; u.r.value.set(1024, 512); pass(this.r, this.mResample, t); u.r.value.copy(r); this.r.setRenderTarget(null); return this.r.readRenderTargetPixelsAsync(t, 0, 0, 1024, 512, buf).then(() => buf);
+  }
+  restore(f, outer) {
+    const t = new THREE.DataTexture(f, 1024, 512, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; this.mResample.uniforms.t.value = t; pass(this.r, this.mResample, this.A); pass(this.r, this.mResample, this.B); t.dispose(); if (outer) Object.assign(this.outer, outer); this.full = true; this.gen = (this.gen || 0) + 1;
+    for (let j = 0; j < 128; j++) for (let i = 0; i < 256; i++) for (let k = 0; k < 4; k++) { let a = 0; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) a += f[((j * 4 + y) * 1024 + i * 4 + x) * 4 + k]; this.cpu[(j * 256 + i) * 4 + k] = a / 16; }
+  }
+  /* учётная сетка 256×128 сразу, без ожидания кадра */
+  readNow() { this.U.sState.value = this.A.texture; pass(this.r, this.mBack, this.back); this.gen = (this.gen || 0) + 1; return this.r.readRenderTargetPixelsAsync(this.back, 0, 0, 256, 128, new Float32Array(256 * 128 * 4)); }
   resize(res) {
     const old = this.A, dead = [this.B, this.gTex, this.contact, this.surf, this.map];
     this.res = res; this.rz = res / 2; this.dx = LX / res; this._build();
@@ -373,7 +409,7 @@ export class SnowSim {
     const bh = Math.ceil(this.rz / this.bands), b = this.band, rect = [0, b * bh, this.res, Math.min(bh, this.rz - b * bh)];
     const bdt = Math.min(this.bandAcc[b], 1); this.bandAcc[b] = 0;
     const ds = bdt * P.accel, fall = P.snowRate / 100 / 3600 * ds;
-    U.uFall.value = fall; U.uDtS.value = ds; U.uSoft.value = Math.min(.05, fall * 40);
+    U.uFall.value = fall; U.uRain.value = P.rain / 1000 / 3600 * ds; U.uDtS.value = ds; U.uSoft.value = Math.min(.05, fall * 40);
     const u2 = Math.max(0, sun * sun - 36); U.uWindK.value = Math.min(u2 * 1.2e-7 * ds, .004);
     if (sun > .01) U.uWDir.value.set(P.wind.x / sun, P.wind.y / sun);
     const hop = (.06 + Math.random() * .28) / this.dx, ja = (Math.random() - .5) * .5, wd = U.uWDir.value;
@@ -431,6 +467,11 @@ export class SnowSim {
     const i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, c = this.cpu, k = (j * 256 + i) * 4, k2 = k + 1024;
     const w0 = (1 - f) * (1 - g), w1 = f * (1 - g), w2 = (1 - f) * g, w3 = f * g;
     out.h = c[k] * w0 + c[k + 4] * w1 + c[k2] * w2 + c[k2 + 4] * w3; out.m = c[k + 1] * w0 + c[k + 5] * w1 + c[k2 + 1] * w2 + c[k2 + 5] * w3; return out;
+  }
+  /* сцепление с тем, что под колёсами: коэффициент трения и доля наледи */
+  grip(x, z, out = {}) {
+    const i = clamp(Math.floor((x / LX + .5) * 256), 0, 255), j = clamp(Math.floor((z / LZ + .5) * 128), 0, 127), k = (j * 256 + i) * 4, c = this.cpu, h = c[k], r = h > 1e-5 ? c[k + 1] / h : .1, w = c[k + 3];
+    out.ice = h > .0015 && h < .07 && r > .6 && w < .5 ? 1 : 0; out.mu = out.ice ? .13 : h < .012 ? (w > .45 ? .5 : .68) : w > .45 ? .24 : .30 + .10 * clamp((r - .1) / .3, 0, 1); return out;
   }
   surfaceY(x, z) { return ground(x, z) + this.sample(x, z, this._t || (this._t = {})).h; }
 }

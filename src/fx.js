@@ -76,9 +76,9 @@ export class Flakes {
     })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; scene.add(this.mesh);
   }
   update(dt, cam) {
-    const P = this.sim.p, T = P.temp, warm = Math.min(1, Math.max(0, (T + 14) / 14)), vf = .75 + .55 * warm;
-    const w = P.wind; this.u.uVel.value.set(w.x * .42, -vf, w.y * .42); this.off.addScaledVector(this.u.uVel.value, dt); this.u.uC.value.copy(cam.position); this.u.uSize.value = .0050 + .0070 * warm * warm; this.u.uTurb.value = 1 + Math.hypot(w.x, w.y) * .06;
+    const P = this.sim.p, T = P.temp, warm = Math.min(1, Math.max(0, (T + 14) / 14)), wet = Math.min(1, (P.rain || 0) / .4), vf = (.75 + .55 * warm) * (1 - wet) + 7.5 * wet;
+    const w = P.wind; this.u.uVel.value.set(w.x * .42, -vf, w.y * .42); this.off.addScaledVector(this.u.uVel.value, dt); this.u.uC.value.copy(cam.position); this.u.uSize.value = (.0050 + .0070 * warm * warm) * (1 - wet) + .0026 * wet; this.u.uTurb.value = 1 + Math.hypot(w.x, w.y) * .06;
     this.sim.fallDir(this.u.uD.value); this.u.sMap.value = this.sim.map.textures[0]; this.u.uOuterH.value = this.sim.outer.h;
-    const k = Math.min(1, Math.max(P.snowRate > 0 ? Math.pow(P.snowRate / 12, .75) : 0, 0) + G.uDrift.value * .45); this.g.instanceCount = Math.round(this.max * k); this.mesh.visible = this.g.instanceCount > 0;
+    const k = Math.min(1, Math.max(P.snowRate > .02 ? Math.pow(P.snowRate / 5, .75) : wet * .5, 0) + G.uDrift.value * .45); this.g.instanceCount = Math.round(this.max * k); this.mesh.visible = this.g.instanceCount > 0;
   }
 }

@@ -1,0 +1,64 @@
+/* Диспетчер: следит за городом, сам решает, что сказать и что предложить, понимает просьбы по-русски.
+   Решения принимает оценка обстановки (career.assess), а не готовый сценарий; нейросети здесь нет. */
+import { clock, forecast, weather, snowAhead, part, WX, SITES, day } from './world.js';
+import { assess, nextJob, advise, rub, ECON, mach, FUEL, REAG, fixPrice, note, reagCap, crewCap, fuelPrice } from './career.js';
+const sm = n => pl(n, 'сантиметр', 'сантиметра', 'сантиметров');
+const pick = a => a[Math.floor(Math.random() * a.length)], cm = h => Math.round(h * 100), pl = (n, a, b, c) => { const d = n % 10, h = n % 100; return d === 1 && h !== 11 ? a : d >= 2 && d <= 4 && (h < 10 || h >= 20) ? b : c; };
+const WHERE = { yard: 'во дворе', road: 'на улице', rink: 'на катке', pitch: 'на стадионе' }, TO = { yard: 'во двор', road: 'на улицу', rink: 'на каток', pitch: 'на стадион' };
+export { WHERE, TO };
+
+export class Dispatcher {
+  constructor(api) { this.api = api; this.q = []; this.log = []; this.said = {}; this.voice = null; this.off = null; this.offer = null; this.busy = 0; const S = globalThis.speechSynthesis; if (S) { const f = () => { const v = S.getVoices().filter(v => /^ru/i.test(v.lang)); this.voice = v.find(x => /milena|irina|svetlana|google|enhanced|premium/i.test(x.name)) || v[0] || null; }; f(); S.addEventListener?.('voiceschanged', f); } }
+  /* pr: 2 — срочно, перебивает; 1 — обычное; 0 — если молчит */
+  say(text, pr = 1, key = null, gap = 90) {
+    const now = this.api.now(); if (key) { if (now - (this.said[key] ?? -1e9) < gap) return false; this.said[key] = now; } if (pr === 0 && this.busy > 0) return false;
+    this.log.unshift({ t: this.api.w.t, x: text, me: 0 }); if (this.log.length > 40) this.log.length = 40; if (pr === 2) { this.q.length = 0; this.busy = 0; globalThis.speechSynthesis?.cancel(); } this.q.push(text); this.pump(); return true;
+  }
+  pump() { if (this.busy > 0 || !this.q.length) return; const x = this.q.shift(), ms = 1400 + x.length * 68; this.busy = ms / 1000; this.api.sub(x, ms); const o = this.api.opts, S = globalThis.speechSynthesis; if (S && o.voice && globalThis.SpeechSynthesisUtterance) { try { const u = new SpeechSynthesisUtterance(x); u.lang = 'ru-RU'; if (this.voice) u.voice = this.voice; u.rate = 1.06; u.volume = o.voiceVol ?? 1; u.onend = () => { this.busy = Math.min(this.busy, .3); }; this.api.duck?.(ms); S.speak(u); } catch { /* нет голоса — остаются субтитры */ } } }
+  tick(dt) { if (this.busy > 0) this.busy -= dt; this.pump(); }
+
+  hello() { const { w, c } = this.api, x = weather(w), a = assess(w, c, this.api.levels)[0], h = w.t % 24, g = h < 5 ? 'Доброй ночи' : h < 11 ? 'Доброе утро' : h < 17 ? 'Добрый день' : 'Добрый вечер'; this.say(`${g}. ${x.name}, ${this.deg(x.T)}. ${a?.need ? `Хуже всего сейчас ${WHERE[a.id]}: ${this.state(a)}.` : 'Все объекты в порядке.'}`, 1, 'hello', 240); }
+  deg(T) { const v = Math.round(T); return v === 0 ? 'около нуля' : v < 0 ? `минус ${-v}` : `плюс ${v}`; }
+  state(a) { const p = []; if (a.dirty > .12) p.push(`снега ${cm(a.h)} ${sm(cm(a.h))}`); if (a.icy) p.push('гололёд'); if (a.cmpl >= 2) p.push(`жалуются ${a.who}, ${a.cmpl} ${pl(a.cmpl, 'обращение', 'обращения', 'обращений')}`); return p.join(', ') || 'чисто'; }
+  ask(skip) {
+    const { w, c, levels } = this.api, J = nextJob(w, c, levels, skip); this.offer = J; if (!J) { const s = snowAhead(w, 8); this.say(s > 1 ? `Сейчас убирать нечего, но ожидается ещё около ${Math.round(s)} см снега. Подождите или обслужите технику.` : 'Все объекты чистые. Проверьте технику и ждите снегопада.'); return null; }
+    const a = assess(w, c, levels).find(x => x.id === J.site), m = ECON[J.best], own = c.own[J.best], x = weather(w); const N = J.best === 'plow' ? 'плужную машину' : this.api.SPEC[J.best].name.toLowerCase();
+    let s = J.kind === 'urgent' ? `Срочный вызов ${TO[J.site]}! ` : J.kind === 'tender' ? `Мы выиграли тендер ${WHERE[J.site]}. Требования строже, оплата почти вдвое выше. ` : `Есть работа ${WHERE[J.site]}. `; s += `${this.cap(a.why)}: ${this.state(a)}. `;
+    s += J.kind === 'ice' ? 'Нужно растопить лёд реагентом с плужной машины. ' : J.kind === 'haul' ? `Нужно загрузить в самосвал ${J.goal} тонн. ` : `Нужно очистить ${Math.round(J.goal * 100)} процентов. `; s += `Советую ${N}${own ? '' : `, ${J.best === 'plow' ? 'её' : 'его'} можно взять в аренду`}. Оплата ${this.sum(J.pay)}.`; if (own && own.fuel < m.tank * .3) s += ' Перед выездом заправьтесь.'; if (own && own.dmg > 50) s += ' Машина побита, сначала почините.'; if (a.wait && J.kind === 'clear') s += ` Снег ещё идёт, до ${clock(x.end)} может засыпать снова.`; this.say(s); this.api.offer(J); return J;
+  }
+  cap(s) { return s[0].toUpperCase() + s.slice(1); }
+  sum(v) { const k = Math.round(v / 1000); return `${k} ${pl(k, 'тысяча', 'тысячи', 'тысяч')} рублей`; }
+  route() { const as = assess(this.api.w, this.api.c, this.api.levels).filter(a => a.need); if (!as.length) return 'Объезжать нечего, город чистый.'; return `Порядок на сегодня: ${as.map((a, i) => `${i + 1}) ${a.d.name.toLowerCase()}, ${this.state(a)}, лучше ${this.api.SPEC[advise(a, this.api.c)].name.toLowerCase()}`).join('; ')}.`; }
+  meteo() { const { w, c } = this.api, f = forecast(w, c.upg.sat ? 5 : 3), x = weather(w), s = snowAhead(w, c.upg.sat ? 24 : 12); const r = f.slice(1).map(q => `с ${clock(q.t0)} ${q.n.toLowerCase()}, ${this.deg(q.T)}`).join('; '); return `Сейчас ${x.name.toLowerCase()}, ${this.deg(x.T)}. Дальше ${r}. ${s > .5 ? `Выпадет около ${Math.round(s)} см снега.` : 'Снега не ждём.'}`; }
+
+  /* раз в несколько секунд на объекте: что важнее всего сказать прямо сейчас */
+  watch(g) {
+    const { w, c } = this.api, x = weather(w), J = c.cur, h = g.hero, m = h && mach(c, h.type), E = h && ECON[h.type]; const say = (...a) => this.say(...a);
+    if (m) {
+      if (m.broken && say('Машина встала. Вызовите эвакуатор или пересядьте в другую.', 2, 'broken', 60)) return; if (m.fuel <= 0 && say('Топливо кончилось. Закажите заправщик: он приедет на объект.', 2, 'nofuel', 60)) return;
+      if (h.heat > 104 && say('Двигатель перегревается. Поднимите отвал и дайте ему остыть.', 2, 'heat', 70)) return; if (m.fuel < E.tank * .15 && say(`Топлива осталось ${Math.round(m.fuel)} литров. Прислать заправщик?`, 1, 'fuel', 200)) return; if (m.dmg > 65 && say('Машина сильно побита, тяга падает. Запланируйте ремонт.', 1, 'dmg', 300)) return;
+      if (h.slip > .55 && g.icy && say('Гололёд, колёса буксуют. Плавнее газ, включите блокировку или посыпьте реагентом.', 1, 'slip', 120)) return; }
+    const n = forecast(w, 2)[1]; if (n && n.t0 - w.t < .7) { const t = `Скоро ${n.n.toLowerCase()}, начнётся около ${clock(n.t0)}, ${this.deg(n.T)}.`, tip = { heavy: ' Уберите главное до снегопада.', blizzard: ' Видимость упадёт, заметёт у заборов.', icerain: ' Всё покроется льдом, готовьте реагент.', rain: ' Снег станет кашей, а потом замёрзнет.', thaw: ' Снег станет тяжёлым.', frost: ' Мокрое схватится льдом.', fog: ' Осторожнее, плохая видимость.' }[n.k] || ''; if (say(t + tip, 1, 'wx' + Math.round(n.t0 * 10), 1e6)) return; }
+    if (J) { const left = g.left; if (left < 0 && say('Срок вышел. Доделайте, но часть оплаты удержат.', 1, 'late' + J.id, 1e6)) return; if (left > 0 && left < 75 && !g.ready && say(`Осталось чуть больше минуты, сделано ${Math.round(g.part * 100)} процентов от нормы.`, 1, 'hurry' + J.id, 1e6)) return; if (g.part > .5 && !g.ready && say(pick(['Половина нормы есть, хорошо идёте.', 'Больше половины готово. Продолжайте.']), 0, 'half' + J.id, 1e6)) return; if (g.truckFull && say('Самосвал полный и ушёл. Пока его нет, собирайте снег в кучу.', 0, 'truck', 150)) return; }
+    const bad = assess(w, c, this.api.levels).find(a => a.id !== g.site && a.cmpl >= 4 && a.need); if (bad) say(`${this.cap(WHERE[bad.id])} ситуация хуже: ${this.state(bad)}. После этого объекта поезжайте туда.`, 0, 'bad' + bad.id, 420);
+  }
+  hit(name, fine) { this.say(pick([`Осторожнее! ${this.cap(name)}. Штраф ${rub(fine)}.`, `Есть удар: ${name}. Удержим ${rub(fine)}.`, `${this.cap(name)}, минус ${rub(fine)}. Смотрите в зеркала.`]), 1, 'hit', 6); }
+  result(r) { this.say(r.ok ? (r.stars === 3 ? pick(['Отличная работа: в срок и без единого удара. Спасибо!', 'Чисто, быстро, без повреждений. Так держать!']) : r.late ? 'Объект принят, но с опозданием. Часть оплаты удержали.' : 'Объект принят. В следующий раз аккуратнее с чужим имуществом.') : r.job ? 'Норма не выполнена, заказчик недоволен. Оплатили только часть.' : 'Принято. Снег, который вы не вывезли, останется на месте.', 2); }
+
+  /* свободная речь → намерение */
+  hear(text) {
+    const t = text.toLowerCase().replace(/ё/g, 'е'), has = (...a) => a.some(r => r.test(t)), A = this.api, c = A.c, J = c.cur; this.log.unshift({ t: A.w.t, x: text, me: 1 }); const play = A.playing();
+    const site = /двор|стоянк/.test(t) ? 'yard' : /улиц|дорог|проспект/.test(t) ? 'road' : /кат(ок|к)|лед(ов|я)|арен/.test(t) ? 'rink' : /стадион|(^|\s)пол[еяю](?![а-я])|футбол/.test(t) ? 'pitch' : null;
+    if (has(/отказ|не буду|не хочу|отмен|друг(ое|ая|ую) (задан|работ)|откаж/)) return A.cmd('refuse'); if (has(/перенес|отлож|позже|потом|не сейчас/)) return A.cmd('later'); if (has(/эвакуат|застрял|вытащ|буксир|переверн/)) return A.cmd('tow'); if (has(/сломал|поломк|не едет|заглох|почин|ремонт/)) return A.cmd('broke');
+    if (has(/заправ|топлив|соляр|бенз|дизел/)) return A.cmd('fuel'); if (has(/реагент|соль|посып|песок/)) return A.cmd('reag'); if (has(/самосвал|грузовик|вывезт|вывоз/)) return A.cmd('truck'); if (has(/помо(щ|г)|подмог|бригад|люд(ей|и)|напарник/)) return A.cmd('help'); if (has(/техник|машин[уы]|бульдозер|ротор|погрузчик|плуг|арен/) && has(/нуж|дай|пришли|возьм|закаж|дополн|еще|аренд/)) return A.cmd('rent', t);
+    if (has(/почему|зачем|с чего|объясни/)) { const o = J || this.offer, as = assess(A.w, c, A.levels), a = as.find(q => q.id === o?.site) || as[0], b = as.find(q => q !== a && q.need); return this.say(a.need || o ? `${this.cap(WHERE[a.id])} ${this.state(a)}. ${this.cap(a.why)}.${b ? ` ${this.cap(WHERE[b.id])} тоже плохо (${this.state(b)}), но там можно подождать.` : ' На остальных объектах спокойно.'}` : 'Сейчас везде чисто, срочных дел нет.'); }
+    if (has(/сколько.*(остал|времен|процент|сдел)|осталось/)) return this.say(J ? this.now(J) : `Сейчас ${clock(A.w.t)}, задания нет.`);
+    if (has(/погод|прогноз|снегопад|метел|мороз|дожд|тепл|холод/)) return this.say(this.meteo()); if (has(/маршрут|график|порядок|план|куда ехать|объезд/)) return this.say(this.route()); if (has(/деньг|баланс|счет|сколько у (меня|нас)|заработ/)) return this.say(`На счёте ${rub(c.money)}${c.loan ? `, кредит ${rub(c.loan)}` : ''}. За сегодня пришло ${rub(c.dayIn)}, ушло ${rub(c.dayOut)}.`);
+    if (has(/эффектив|статист|итог|как мы работ|как дела у компан/)) { const s = c.stat; return this.say(`Сдано ${s.jobs} ${pl(s.jobs, 'объект', 'объекта', 'объектов')}, с опозданием ${s.late}. Вывезено ${Math.round(s.tons)} тонн. ${s.fines > s.earned * .1 && s.fines ? 'Слишком много уходит на штрафы: сбавьте скорость у препятствий.' : s.jobs ? 'Работаем с хорошей отдачей.' : 'Пора взять первый заказ.'} Репутация ${Math.round(c.rep)} из 100.`); }
+    if (has(/тендер|контракт|госзаказ/)) return this.say(c.rep >= 65 ? c.tender ? 'Тендер готов. Просите новое задание, предложу его первым.' : 'Следующий тендер появится через несколько сданных объектов.' : `Для тендеров нужна репутация 65, сейчас ${Math.round(c.rep)}.`);
+    if (site && has(/как|что|сколько|состоян|снег|обстановк/) || has(/обстановк|что происход|где хуже|состояни/)) { const as = assess(A.w, c, A.levels), a = site ? as.find(q => q.id === site) : as[0]; return this.say(`${this.cap(WHERE[a.id])}: ${this.state(a)}.${a.need ? ' ' + this.cap(a.why) + '.' : ''}`); }
+    if (has(/задан|работ|заказ|что делать|нов(ое|ую)|дальше/)) return J && play ? this.say(this.now(J)) : (site ? A.cmd('site', site) : this.ask()); if (has(/сда(ть|ю)|готово|закончил|принима/)) return A.cmd('finish'); if (has(/соглас|беру|принял|поехал|хорошо|^да(?![а-я])|(^|\s)ок(?![а-я])|давай/)) return this.offer ? A.cmd('accept') : this.ask(); if (has(/привет|здрав|добр(ый|ое)/)) { this.said.hello = -1e9; return this.hello(); } if (has(/спасиб/)) return this.say(pick(['Не за что. Берегите машину.', 'Обращайтесь.'])); if (has(/срок|времен|успе/)) return this.say(J ? this.now(J) : `Сейчас ${clock(A.w.t)}, срочных сроков нет.`);
+    this.say('Не поняла. Можно спросить про задание, погоду, маршрут или деньги, заказать самосвал, топливо, реагент, эвакуатор, помощь.');
+  }
+  now(J) { const g = this.api.live(); return `Задание ${WHERE[J.site]}: ${J.title.toLowerCase()}. Выполнено ${Math.round(g.part * 100)} процентов от нормы, ${g.left > 0 ? `осталось ${Math.max(1, Math.round(g.left / 60))} ${pl(Math.max(1, Math.round(g.left / 60)), 'минута', 'минуты', 'минут')}` : 'срок уже вышел'}.`; }
+}

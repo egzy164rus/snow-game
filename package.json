@@ -2,9 +2,11 @@
   "name": "snow-game",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Игра про уборку снега: физика снега на WebGL 2, шесть машин, четыре объекта",
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "test": "node test/world.test.mjs"
   },
   "dependencies": {
     "esbuild": "^0.28.2",
