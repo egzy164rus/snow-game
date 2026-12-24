@@ -8,7 +8,9 @@ export const ECON = {
   blower: { price: 220000, rent: 3200, tank: 150, burn: 20, kW: 130, prod: 1500 }, plow: { price: 260000, rent: 3600, tank: 220, burn: 18, kW: 210, prod: 4200 }, dozer: { price: 290000, rent: 4200, tank: 260, burn: 24, kW: 140, prod: 2600 },
 };
 export const FUEL = 68, REAG = 14, STAFF = 5200, HAUL = 450;
-export const UPG = { shop: { n: 'Ремонтная мастерская', d: 'Ремонт дешевле на 35 %', p: 60000 }, silo: { n: 'Склад реагента', d: 'Запас до 6 т вместо 1,5 т', p: 45000 }, tank: { n: 'Своя заправка', d: 'Топливо дешевле на 20 %', p: 55000 }, room: { n: 'Бытовка для бригад', d: 'Можно нанять до 4 бригад вместо 1', p: 80000 }, sat: { n: 'Метеостанция', d: 'Прогноз на сутки вместо 12 часов', p: 30000 } };
+/* сдача снега на полигоне своим прицепом, ₽ за тонну; доставка прицепа */
+export const SELF = 1400, TRL = 900;
+export const UPG = { side: { n: 'Высокие борта прицепа', d: 'В прицеп входит 6 т вместо 4 т', p: 35000 }, shop: { n: 'Ремонтная мастерская', d: 'Ремонт дешевле на 35 %', p: 60000 }, silo: { n: 'Склад реагента', d: 'Запас до 6 т вместо 1,5 т', p: 45000 }, tank: { n: 'Своя заправка', d: 'Топливо дешевле на 20 %', p: 55000 }, room: { n: 'Бытовка для бригад', d: 'Можно нанять до 4 бригад вместо 1', p: 80000 }, sat: { n: 'Метеостанция', d: 'Прогноз на сутки вместо 12 часов', p: 30000 } };
 const mk = t => ({ fuel: ECON[t].tank, dmg: 0, wear: 0, hrs: 0 });
 export function newCareer() { return { money: 25000, rep: 50, own: { backhoe: mk('backhoe'), skid: mk('skid') }, rent: {}, reag: 800, upg: {}, crews: [], loan: 0, ins: false, lvl: 1, xp: 0, day: 1, log: [], jr: [], cur: null, snooze: {}, stat: { jobs: 0, late: 0, tons: 0, earned: 0, spent: 0, fines: 0, hits: 0, km: 0, hours: 0, lit: 0, best: {} }, dayIn: 0, dayOut: 0, tender: 0 }; }
 export const mach = (c, t) => c.own[t] || (c.rent[t] ||= mk(t));

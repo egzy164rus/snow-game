@@ -124,6 +124,28 @@ function dump() {
   R.caps = []; return Object.assign(R, { wheels: wh, bed: { T, mesh: bed, flat, W, L, y, z, H } });
 }
 
+/* =====================================================================  САМОСВАЛЬНЫЙ ПРИЦЕП  =====================================================================
+   Начало координат — между осями на земле, +z к тягачу; петля дышла на z = LT. Кузов качается на оси у заднего борта. */
+export const TRAIL = { LT: 4.3, W: 2.2, L: 4.0, y: 1.0, H: .82, pz: -1.95, eye: .55 };
+export const snowTrailer = () => kit(trailer);
+function trailer() {
+  const { LT, W, L, y, H, pz, eye } = TRAIL, g = G3(), m = mats(), B = m.orange, C = m.char, D = m.dsteel, R = { g }, wh = wheelSet(g, [-1, 1].flatMap(s => [.50, -.50].map(z => [s * .98, .41, z, .41, .28, 0, 'road', m.rim])));
+  /* рама, дышло, оси, крылья */
+  for (const s of [-1, 1]) { add(g, rb(.12, .16, L - .1, .02), C, s * .52, .80, .02); bar(g, [s * .52, .78, 1.9], [s * .05, eye + .02, LT - .32], .10, .13, C); add(g, rb(.32, .04, 1.75, .02), C, s * .98, .90, 0); for (const z of [-.86, .86]) add(g, rb(.32, .24, .03, .01), C, s * .98, .80, z); for (const z of [-.5, .5]) add(g, rb(.09, .10, .62, .02), D, s * .60, .52, z); }
+  for (const z of [-1.8, -.5, .5, 1.2, 1.9]) add(g, rb(1.1, .12, .10, .02), C, 0, .80, z); for (const z of [-.5, .5]) add(g, cylX(.06, 1.75, 12), D, 0, .41, z);
+  add(g, cyl(.05, .42, 12).rotateX(Math.PI / 2), D, 0, eye, LT - .26); add(g, new THREE.TorusGeometry(.085, .032, 8, 18).rotateX(Math.PI / 2), D, 0, eye, LT); add(g, rb(.26, .22, .40, .04), C, 0, .74, 2.75); tube(g, [[0, .78, 2.95], [.10, .92, 3.5], [.06, .74, 4.1], [.02, .66, 4.35]], .016, m.black); tube(g, [[-.08, .78, 2.95], [-.14, .96, 3.5], [-.08, .78, 4.1], [-.03, .66, 4.35]], .016, m.red);
+  const jack = G3(); g.add(jack); add(jack, cyl(.035, .50, 10), D, .17, .34, 3.55); add(jack, cyl(.13, .03, 16), D, .17, .10, 3.55);
+  add(g, rb(W - .1, .12, .10, .02), C, 0, .62, pz - .10); tailSet(g, .82, .64, pz - .17, .9); add(g, rb(.50, .12, .012, .003), m.plate, 0, .62, pz - .16); for (const s of [-1, 1]) add(g, rb(.06, .05, .02, .005), m.refl, s * .45, .62, pz - .16);
+  /* кузов: борта со стойками, козырёк, задний борт на верхних петлях */
+  const tip = G3(); tip.position.set(0, .90, pz); g.add(tip); const z = -pz + .02, f = y - .90, add2 = (...a) => add(tip, ...a); add2(rb(W, .08, L, .02), B, 0, f, z); add2(rb(.95, .08, L - .2, .02), C, 0, f - .07, z);
+  for (const s of [-1, 1]) { add2(rb(.06, H, L, .015), B, s * W / 2, f + H / 2, z); add2(rb(.12, .09, L + .04, .02), B, s * (W / 2 + .02), f + H, z); for (let i = 0; i < 6; i++) add2(rb(.09, H - .04, .09, .015), B, s * (W / 2 + .05), f + H / 2, z - L / 2 + .12 + i * (L - .24) / 5); add2(rb(.012, .05, L - .2, .003), m.refl, s * (W / 2 + .10), f + .06, z); decal(tip, 'ВЬЮГА', s * (W / 2 + .034), f + H * .54, z, s * Math.PI / 2, .60, .28, '#f4f6f8', 'снеговоз ПС-4'); }
+  add2(rb(W, H + .14, .07, .02), B, 0, f + H / 2 + .07, z + L / 2); for (const x of [-.7, 0, .7]) add2(rb(.09, H, .07, .015), B, x, f + H / 2, z + L / 2 + .06);
+  const gate = G3(); gate.position.set(0, f + H, z - L / 2); tip.add(gate); add(gate, rb(W - .02, H - .02, .06, .02), B, 0, -H / 2, 0); for (const x of [-.72, 0, .72]) add(gate, rb(.08, H - .1, .06, .015), B, x, -H / 2, -.05); add(gate, rb(W, .08, .08, .015), B, 0, -.06, -.04); for (const s of [-1, 1]) { add(gate, cylX(.045, .14, 12), D, s * (W / 2 - .08), .02, 0); add(gate, rb(.42, .13, .015, .005), m.hazard, s * .72, -H * .62, -.085); }
+  ram(R, g, [g, 0, .66, .55], [tip, 0, f - .10, z + 1.15], .075, C);
+  const T = { value: 0 }, bed = new THREE.Mesh(domeGeo(W - .10, L - .08, false, 22, 1.7), capMaterial({ T })); tip.add(bed); const flat = add(tip, new THREE.BoxGeometry(W - .08, 1, L - .06), new THREE.MeshStandardMaterial({ color: 0xe4ebf3, roughness: .95 }), 0, f, z); patchStd(flat.material); flat.castShadow = false;
+  R.caps = []; return Object.assign(R, { wheels: wh, tip, gate, jack, bed: { T, mesh: bed, flat, f: f + .04, z } });
+}
+
 /* =====================================================================  ШНЕКОРОТОР НА ТРАКТОРЕ  ===================================================================== */
 function blower() {
   const g = G3(), m = mats(), B = m.blue, F = m.orange, C = m.char, K = { g }, wh = wheelSet(g, [[-.86, .52, 1.0, .52, .32, 1, 'ag', m.white], [.86, .52, 1.0, .52, .32, 1, 'ag', m.white], [-.92, .80, -1.15, .80, .42, 0, 'ag', m.white], [.92, .80, -1.15, .80, .42, 0, 'ag', m.white]]);

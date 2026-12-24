@@ -12,7 +12,11 @@ const by = Object.fromEntries(ALL.map(d => [d.id, d]));
 export const DRIVES = [
   [-40, -30.6, -77.88, -71.68], [30.6, 40, -77.88, -71.68], [-40, -30.6, -58.28, -52.28], [30.6, 40, -58.28, -52.28],
   [-69.2, -40, -71.4, -63.0], [40, 69.2, -71.4, -63.0], [-69.2, -40, 54.2, 63.0], [40, 118, 54.4, 60.8], [111.8, 118, 40, 80],
+  [52, 74, -94, -86], [74, 122, -100, -80],
 ];
+/* снежный полигон: сюда игрок сам привозит снег прицепом. Снег остаётся лежать горами */
+export const DUMP = { id: 'dump', o: [98, -90], hx: 24, hz: 10, gate: [[[-26, 0], [-51.92, 0]]], name: 'Снежный полигон' };
+export const onDump = (x, z, m = 0) => Math.abs(x - DUMP.o[0]) < DUMP.hx + m && Math.abs(z - DUMP.o[1]) < DUMP.hz + m;
 const flat = [...DRIVES, ...['rink', 'pitch', 'base'].map(k => { const [x, z] = by[k].o; return [x - HX, x + HX, z - HZ, z + HZ]; })];
 const camber = a => .05 * smooth(2, 7, a);
 function groundAt(x, z) {
@@ -54,6 +58,13 @@ export const BLOCKS = [
     s.building(-20, -14, 38.4, 10, 5, 0, 1); s.building(-20, 12, 38.4, 10, 9, Math.PI, 0); s.building(36, -2, 41.6, 10, 9, -Math.PI / 2, 2); s.building(2, 34, 44.8, 10, 5, Math.PI, 1);
     [[21.6, -14, 0, 0, 1], [21.6, -8.5, 0, 3], [21.6, 13, Math.PI, 5], [9.4, 14, 0, 1, 1]].forEach(([x, z, y, c, v]) => s.car(x, z, y, CARC[c], !!v)); s.lamp(10, 2.6, Math.PI, 7, 1.6); s.lamp(-22, 2.6, Math.PI, 7, 1.6); s.lamp(22.2, 6, -Math.PI / 2, 7, 1.6);
     s.spruces([[-38, 4, 7], [5, -18, 8], [26, 18, 7], [28, -24, 9], [-6, 22, 8], [-30, 24, 9], [44, 24, 10], [-40, -6, 6]]); s.bare([[-30, 3.2, 7], [-12, 3.4, 7.6], [24, -18, 8], [-14, 24, 8]]);
+  }),
+  /* снежный полигон: весы, будка, бетонное ограждение, щит */ street('dump', DUMP.o, DUMP.hx, DUMP.hz, s => {
+    const r = res(), dk = std(0x2b2f34, .6, .1), W = (x, z, w, d) => { s.box(w, .75, d, x, .375, z, r.conc, 0, .05); s.solid(x, z, w, d, 0, .75, { name: 'бетонный блок' }); };
+    for (let i = 0; i < 8; i++) for (const e of [-1, 1]) if (!(e > 0 && i === 0)) W(-20.9 + i * 6, e * 10.2, 5.8, .55); for (let i = 0; i < 3; i++) W(24.2, -6.7 + i * 6.7, .55, 6.4);
+    /* весы и будка приёмщика */ s.box(9.5, .05, 3.4, -17, .025, 0, dk, 0, 0); for (const e of [-1, 1]) s.box(9.5, .10, .12, -17, .06, e * 1.75, r.yel, 0, 0); s.box(3, 2.6, 2.4, -20.6, 1.3, 8.2, std(0xe0dccf, .7), 0); s.box(3.3, .14, 2.7, -20.6, 2.68, 8.2, dk, 0); s.box(1.7, .9, .05, -20.6, 1.65, 6.98, std(0x18242c, .1, .4), 0, 0); s.cap(3.2, 2.6, -20.6, 2.75, 8.2, .26); s.solid(-20.6, 8.2, 3, 2.4, 0, 2.6, { name: 'будку приёмщика' });
+    /* щит у въезда */ const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; s.board = new THREE.CanvasTexture(cv); s.board.colorSpace = THREE.SRGBColorSpace; const f = new THREE.Mesh(new THREE.BoxGeometry(.08, 1.5, 3), [dk, new THREE.MeshStandardMaterial({ map: s.board, roughness: .5, emissive: 0xffffff, emissiveMap: s.board, emissiveIntensity: .12 }), dk, dk, dk, dk]); f.position.set(-24.6, 2.75, -7.6); s.add(f); for (const e of [-1, 1]) s.box(.12, 3.4, .12, -24.6, 1.7, -7.6 + e * 1.3, r.metal, 0, 0); s.solid(-24.6, -7.6, .3, 2.9, 0, 3, { name: 'щит' });
+    s.lamp(-8, 9.4, Math.PI, 7, 1.6); s.lamp(14, 9.4, Math.PI, 7, 1.6); s.lamp(4, -9.4, 0, 7, 1.6);
   }),
   /* лесная полоса по краям города */ street('belt', [0, 0], HALF[0], HALF[1], s => { const R = rng(91), L = []; for (let i = 0; i < 74; i++) { const t = i / 74 * 4, k = Math.floor(t), u = (t - k) * 2 - 1, e = R() * 5 + 1.6, x = k % 2 ? (k === 1 ? 1 : -1) * (HALF[0] - e) : u * HALF[0], z = k % 2 ? u * HALF[1] : (k ? 1 : -1) * (HALF[1] - e); L.push([x, z, 8 + R() * 6]); } s.only = 1; s.spruces(L); }),
 ];
@@ -122,7 +133,7 @@ const gates = d => d.gate.map(g => g.map(([x, z]) => [x + d.o[0], z + d.o[1]]));
 const lanes = P => { P = P.filter((p, i) => !i || Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) > .3); const sh = P.slice(1).map(([x, z], i) => { const [a, b] = P[i], dx = x - a, dz = z - b; return Math.abs(b) < .1 && Math.abs(z) < .1 ? [0, Math.sign(dx) * LN] : Math.abs(Math.abs(a) - VX) < .1 && Math.abs(x - a) < .1 ? [-Math.sign(dz) * LN, 0] : [0, 0]; }); return P.map(([x, z], i) => { if (!i) return [x, z]; const a = sh[i - 1], b = sh[i] || [0, 0]; return [x + (a[0] || b[0]), z + (a[1] || b[1])]; }); };
 /* путь от точки до объекта по улицам и съездам */
 export function route(x, z, d) {
-  if (Math.abs(x - d.o[0]) < HX && Math.abs(z - d.o[1]) < HZ) return { p: [[x, z], d.o], l: 0, here: true }; const from = siteAt(x, z), A = from && from !== by.road ? gates(from).map(g => ({ pre: [[x, z], ...g], n: snap(...g.at(-1)) })) : (() => { const f = DRIVES.find(f => x > f[0] - 2 && x < f[1] + 2 && z > f[2] - 2 && z < f[3] + 2), n = f && !onStreet(x, z) ? { x: Math.sign(x) * VX, z, s: 'v' + Math.sign(x) } : snap(x, z); return [{ pre: [[x, z]], n }]; })();
+  if (Math.abs(x - d.o[0]) < (d.hx || HX) && Math.abs(z - d.o[1]) < (d.hz || HZ)) return { p: [[x, z], d.o], l: 0, here: true }; const from = siteAt(x, z) || (onDump(x, z) ? DUMP : null), A = from && from !== by.road ? gates(from).map(g => ({ pre: [[x, z], ...g], n: snap(...g.at(-1)) })) : (() => { const f = DRIVES.find(f => x > f[0] - 2 && x < f[1] + 2 && z > f[2] - 2 && z < f[3] + 2), n = f && !onStreet(x, z) ? { x: Math.sign(x) * VX, z, s: 'v' + Math.sign(x) } : snap(x, z); return [{ pre: [[x, z]], n }]; })();
   const B = d.id === 'road' ? [{ post: [], n: { x: clamp(x, -HX + 2, HX - 2), z: 0, s: 'h' } }] : gates(d).map(g => ({ post: [...g].reverse(), n: snap(...g.at(-1)) })); let best = null; for (const a of A) for (const b of B) { const p = [...a.pre, ...link(a.n, b.n), ...b.post], l = plen(p); if (!best || l < best.l) best = { p, l }; } best.p = lanes(best.p); return best;
 }
 /* плавная траектория по ломаной: углы скругляются дугой */

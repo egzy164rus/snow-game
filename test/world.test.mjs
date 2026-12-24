@@ -24,4 +24,12 @@ c.crews.push({ n: 'Бригада 1', site: null }); let ends = 0; for (let i = 
 /* понимание речи */
 const t = { 'дай новое задание': /Есть работа|вызов|тендер/, 'откажусь от этого': /CMD refuse/, 'давай перенесём на потом': /CMD later/, 'нужен самосвал': /CMD truck/, 'я застрял, вызови эвакуатор': /CMD tow/, 'машина сломалась': /CMD broke/, 'пришли заправку': /CMD fuel/, 'закажи реагенты': /CMD reag/, 'нужна помощь бригады': /CMD help/, 'пришли бульдозер, нужна техника': /CMD rent/, 'какая погода будет?': /Сейчас/, 'куда ехать сначала, составь маршрут': /Порядок|Объезжать/, 'сколько у нас денег': /На счёте/, 'что там на стадионе?': /На стадионе/, 'как мы работаем, статистика': /Сдано/, 'абракадабра': /Не поняла/ };
 for (const [q, re] of Object.entries(t)) { said.length = 0; d.busy = 0; d.q.length = 0; d.hear(q); assert.ok(said.some(x => re.test(x)), `${q} → ${said.join('|')}`); console.log('—', q, '→', said[0]); }
+/* прицеп: оплачен только привезённый снег, лишнего не появляется */
+{
+  const { Trailer } = await import('../src/haul.js'), [X, Z] = T.DUMP.o; let paid = 0, fell = 0; const ctx = { scene: any, sim: { contactScene: any, inside: () => false, p: { temp: -5 }, sample: (x, z, q) => Object.assign(q || {}, { h: .1, m: .03, w: 0 }), grip: () => ({ mu: .4 }) }, town: { at: () => ({ s: [], c: [] }) }, dynSolids: () => [], bigTrl: () => false, dumped: t => { paid += t; }, toast() { }, snd: { hyd() { }, hit() { } }, fx: { clod: (...a) => { fell += a[7] * a[8]; }, puff() { }, zone() { } } };
+  const run = (t, s) => { for (let i = 0; i < s * 20; i++) t.tip(.05); }, fill = t => { for (let i = 0; i < 4000; i++) t.catch(t.x, t.y + 1.5, t.z, .01, .34); };
+  const a = new Trailer(ctx, { x: 0, z: 40, yaw: 0 }); a.y = 0; fill(a); assert.ok(a.load >= 4 && a.load < 4.01 && a.fresh === a.load, 'загрузка ' + a.load); a.x = X; a.z = Z; a.toggle(); run(a, 20); assert.equal(a.load, 0); assert.ok(Math.abs(paid - 4) < .02, 'оплачено ' + paid); assert.ok(Math.abs(fell - 4) < .02, 'высыпано ' + fell);
+  paid = 0; const b = new Trailer(ctx, { x: X, z: Z, yaw: 0 }); b.y = 0; fill(b); assert.equal(b.fresh, 0); b.toggle(); run(b, 20); assert.ok(paid < 1e-6, 'снег с полигона оплачен повторно'); console.log('прицеп: высыпано за два рейса', fell.toFixed(2), 'т');
+  for (const a of T.ALL) assert.ok(T.route(a.o[0], a.o[1], T.DUMP).l > 40, 'путь на полигон ' + a.id);
+}
 console.log('OK');

@@ -1,11 +1,11 @@
 /* Управление: клавиатура с переназначением, руль и педали на экране, наклон телефона, геймпады и рули */
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), KEY = 'snow-game-opts';
-export const ACTIONS = { fwd: ['Газ', 'KeyW'], back: ['Тормоз, назад', 'KeyS'], left: ['Влево', 'KeyA'], right: ['Вправо', 'KeyD'], hand: ['Ручной тормоз', 'ShiftLeft'], a: ['Рабочий орган', 'Space'], b: ['Высыпать, реагент', 'KeyF'], c: ['Задняя стрела', 'KeyG'], ql: ['Отвал, труба влево; ковш назад', 'KeyQ'], qr: ['Отвал, труба вправо; ковш вперёд', 'KeyE'], bu: ['Ковш, стрела вверх', 'KeyU'], bd: ['Ковш, стрела вниз', 'KeyJ'], up: ['Передача выше', 'Period'], dn: ['Передача ниже', 'Comma'], lock: ['Блокировка дифференциала', 'KeyL'], next: ['Следующая машина', 'Tab'], radio: ['Диспетчер', 'KeyR'], cam: ['Камера', 'KeyV'], zone: ['Подсветка зоны', 'KeyZ'], heat: ['Толщина снега', 'KeyX'], snd: ['Звук', 'KeyM'], pause: ['Пауза', 'KeyP'] };
+export const ACTIONS = { fwd: ['Газ', 'KeyW'], back: ['Тормоз, назад', 'KeyS'], left: ['Влево', 'KeyA'], right: ['Вправо', 'KeyD'], hand: ['Ручной тормоз', 'ShiftLeft'], a: ['Рабочий орган', 'Space'], b: ['Высыпать, реагент', 'KeyF'], c: ['Задняя стрела', 'KeyG'], hook: ['Сцепка, трос', 'KeyH'], tip: ['Кузов прицепа', 'KeyT'], ql: ['Отвал, труба влево; ковш назад', 'KeyQ'], qr: ['Отвал, труба вправо; ковш вперёд', 'KeyE'], bu: ['Ковш, стрела вверх', 'KeyU'], bd: ['Ковш, стрела вниз', 'KeyJ'], up: ['Передача выше', 'Period'], dn: ['Передача ниже', 'Comma'], lock: ['Блокировка дифференциала', 'KeyL'], next: ['Следующая машина', 'Tab'], radio: ['Диспетчер', 'KeyR'], cam: ['Камера', 'KeyV'], zone: ['Подсветка зоны', 'KeyZ'], heat: ['Толщина снега', 'KeyX'], snd: ['Звук', 'KeyM'], pause: ['Пауза', 'KeyP'] };
 const ALT = { ArrowUp: 'fwd', ArrowDown: 'back', ArrowLeft: 'left', ArrowRight: 'right', Escape: 'pause' };
 export const keyName = c => ({ Space: 'Пробел', ShiftLeft: 'Shift', ShiftRight: 'Shift справа', Period: '>', Comma: '<', Tab: 'Tab', Enter: 'Enter', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' }[c] || c.replace(/^Key|^Digit/, ''));
 /* раскладка обычного геймпада (standard) и запасная для рулей */
 const PAD = { 0: 'a', 1: 'b', 2: 'c', 3: 'cam', 8: 'radio', 9: 'pause', 10: 'lock', 12: 'up', 13: 'dn', 14: 'zone', 15: 'next' };
-const DEF = { steer: 'wheel', size: 1, sens: 1, gear: 'auto', vib: true, voice: true, camS: 1, wsize: 1, wop: .95, fps: false, ping: true, tips: 0, lay: {}, keys: {}, axes: null, padB: {} };
+const DEF = { steer: 'wheel', size: 1, sens: 1, gear: 'auto', vib: true, tra: true, voice: true, camS: 1, wsize: 1, wop: .95, fps: false, ping: true, tips: 0, lay: {}, keys: {}, axes: null, padB: {} };
 
 /* Ход экранного руля в одну сторону, градусов (полтора оборота от упора до упора), и мягкий отклик около центра */
 export const LOCK = 270;
@@ -31,7 +31,7 @@ export class Controls {
     if (play && (a || c === 'Space' || c === 'Tab')) { e.preventDefault(); if (el instanceof HTMLButtonElement && c !== 'Enter') el.blur(); } if (e.repeat) return; if (a) this.keys[a] = true;
     if (play && /^Digit[1-4]$/.test(c)) this.api.pick(+c[5] - 1); if (play && c === 'Enter' && (!(el instanceof HTMLButtonElement) || el.id === 'done')) { e.preventDefault(); this.api.finish(); } if (a) this.fire(a);
   }
-  fire(a) { const A = this.api, m = A.mode(); if (a === 'pause') return A.pause(m === 'play'); if (a === 'snd') return A.sound(); if (m !== 'play') return; ({ a: () => A.act('a'), b: () => A.act('b'), c: () => A.act('c'), up: () => A.shift(1), dn: () => A.shift(-1), lock: () => A.lock(), next: () => A.next(), radio: () => A.radio(), cam: () => A.camera(), zone: () => A.zone(), heat: () => A.heat() })[a]?.(); }
+  fire(a) { const A = this.api, m = A.mode(); if (a === 'pause') return A.pause(m === 'play'); if (a === 'snd') return A.sound(); if (m !== 'play') return; ({ a: () => A.act('a'), b: () => A.act('b'), c: () => A.act('c'), hook: () => A.act('hook'), tip: () => A.act('tip'), up: () => A.shift(1), dn: () => A.shift(-1), lock: () => A.lock(), next: () => A.next(), radio: () => A.radio(), cam: () => A.camera(), zone: () => A.zone(), heat: () => A.heat() })[a]?.(); }
   buzz(ms) { if (!this.o.vib) return; try { navigator.vibrate?.(ms); for (const p of navigator.getGamepads?.() || []) p?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms * 2, strongMagnitude: .7, weakMagnitude: .4 }); } catch { /* устройство без вибрации */ } }
 
   /* наклон телефона */
@@ -60,7 +60,7 @@ export class Controls {
     const wheel = soft(clamp(this.vis / LOCK * o.sens, -1, 1)), sx = o.steer === 'stick' ? soft(t.sx, .6) : 0, kt = K('right') - K('left'); /* клавиши крутят руль постепенно, а не бросают его в упор */ { const d = kt - this.kx, r = (kt === 0 || kt * this.kx < 0 ? 3.2 : 1.25) * dt; this.kx += clamp(d, -r, r); }
     { const g = o.steer === 'gyro' && this.gyOn ? this.gy * o.sens : 0, a = Math.abs(g) < .04 ? 0 : (g - Math.sign(g) * .04) / .96; this.gx += (soft(clamp(a, -1, 1), .55) - this.gx) * (1 - Math.exp(-dt * 7)); } const x = clamp(this.kx + wheel + sx + this.gx + p.x, -1, 1);
     let y = K('fwd') - K('back') + (o.steer === 'stick' ? t.sy : 0); const gas = clamp(t.gas + p.gas, 0, 1); y += gas * (this.rev ? -1 : 1); const nt = this.sel === 'P' || this.sel === 'N'; const brake = clamp(t.brake + p.brake, 0, 1); this.pdown = gas > .05 || brake > .05;
-    return { x, wa: clamp(o.steer === 'wheel' ? this.kx + this.vis / LOCK + p.x : x, -1, 1), y: clamp(y, -1, 1), q: clamp(K('qr') - K('ql') + t.q + p.q, -1, 1), brake, hand: this.sel === 'P' || !!K('hand'), back: this.rev, neutral: nt, manual: o.gear === 'manual', bl: clamp(K('bu') - K('bd') + t.bl, -1, 1), bt: t.bt, hs: t.hs, hr: t.hr, hy: t.hy };
+    return { x, wa: clamp(o.steer === 'wheel' ? this.kx + this.vis / LOCK + p.x : x, -1, 1), y: clamp(y, -1, 1), q: clamp(K('qr') - K('ql') + t.q + p.q, -1, 1), brake, hand: this.sel === 'P' || !!K('hand'), back: this.rev, neutral: nt, tra: o.tra, manual: o.gear === 'manual', bl: clamp(K('bu') - K('bd') + t.bl, -1, 1), bt: t.bt, hs: t.hs, hr: t.hr, hy: t.hy };
   }
 
   /* экранные органы управления */
