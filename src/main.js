@@ -4,7 +4,7 @@ import { G, CX, CZ, HX, HZ, clamp, lerp, smooth, ground, makeNoiseTexture, pass,
 import { SnowSim } from './sim.js';
 import { ROOF, snowSurfaceMaterial, snowGeometry, outerGeometry, skyMesh } from './materials.js';
 import { LEVELS } from './level.js';
-import { ALL, SITE, Town, siteAt, route, smoothPath, truckPath, VX } from './town.js';
+import { ALL, SITE, Town, siteAt, route, smoothPath, truckPath, plen, VX } from './town.js';
 import { Machine, Truck, SPEC } from './vehicle.js';
 import { setEnv } from './machines.js';
 import { drawDash, drawMirror } from './rig.js';
@@ -156,7 +156,7 @@ function cmd(k, a) {
   if (k === 'finish') return ready() ? finish() : S('Норма ещё не выполнена. Закончить выезд раньше можно через паузу.');
 }
 /* задание принято прямо за рулём: самосвал и техника едут туда, маршрут на карте */
-const road = d => route(hero.x, hero.z, d);
+let nav = null; const road = d => { const R = route(hero.x, hero.z, d), a = siteAt(hero.x, hero.z); if (!R.here && a && a.id !== 'road' && R.p.length > 1) { const [tx, tz] = R.p[1]; if (!nav || nav.x !== tx || nav.z !== tz || Math.hypot(hero.x - nav.p[0][0], hero.z - nav.p[0][1]) > 2.5) nav = { x: tx, z: tz, p: town.local(hero.x, hero.z, tx, tz, a) }; R.p = [[hero.x, hero.z], ...nav.p.slice(1), ...R.p.slice(2)]; R.l = plen(R.p); } return R; };
 function drive(J) { if (J && !J.drv) { J.drv = 1; const R = road(SITE[J.site]); if (!R.here) J.mins = Math.round((J.mins + R.l / (hero.s.vmax * .5) / 60 + .5) * 10) / 10; } }
 function take(id) { const J = disp.offer?.site === id ? disp.offer : null; c.cur = J; disp.offer = null; reset(); drive(J); focus(SITE[id]); const R = road(def); disp.say(R.here ? 'Вы уже на месте. Начинайте.' : `${J ? 'Задание ваше.' : 'Веду туда.'} Ехать ${TO[id]} примерно ${Math.round(R.l / 10) * 10} метров, маршрут на карте.`, 1); persist(); }
 /* direct — машину привезли на объект тралом, иначе она выезжает оттуда, где стоит */

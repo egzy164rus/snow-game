@@ -99,6 +99,16 @@ export class Town {
     let n = null, b = 1e9; for (const D of ALL) { const d = this.dist(this.sites[D.id], fx, fz); if (d < b) { b = d; n = D.id; } } if (n !== this.nearId && (this.nearId === null || b + 3 < this.dist(this.sites[this.nearId], fx, fz))) { if (this.nearId) this.sites[this.nearId].alb.dispose(); this.nearId = n; return true; } return false;
   }
   snap() { this.slot.forEach(s => { s.l = null; s.w = 0; }); this.tL = 0; }
+  /* путь внутри объекта в обход домов, бортов и столбов: сетка по 96 см, запас 1,4 м, лишние точки убираются */
+  local(x, z, tx, tz, d) {
+    const q = .96, W = 72, H = 40, ox = d.o[0] - W * q / 2, oz = d.o[1] - H * q / 2, N = W * H; let g = (this.nav ||= {})[d.id]; if (!g || g.t !== this.solids.filter(o => o.off).length) {
+      g = this.nav[d.id] = new Float32Array(N); g.t = this.solids.filter(o => o.off).length; for (let k = 0; k < N; k++) { const X = ox + (k % W + .5) * q, Z = oz + (Math.floor(k / W) + .5) * q; let m = 9; const n = this.at(X, Z); for (const o of n.s) { if (o.off || o.soft) continue; const dx = X - o.x, dz = Z - o.z, c = Math.cos(o.yaw || 0), s = Math.sin(o.yaw || 0); m = Math.min(m, Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - o.hx), Math.max(0, Math.abs(dx * s + dz * c) - o.hz))); } for (const o of n.c) if (!o.off) m = Math.min(m, Math.hypot(X - o.x, Z - o.z) - o.r); g[k] = m < .5 ? 40 : m < 1.4 ? 12 : m < 2 ? 1.6 : 1; } }
+    const id = (a, b) => clamp(Math.floor((b - oz) / q), 0, H - 1) * W + clamp(Math.floor((a - ox) / q), 0, W - 1), A = id(x, z), B = id(tx, tz), D = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), Q = [[0, A]]; D[A] = 0;
+    while (Q.length) { let b = 0; for (let i = 1; i < Q.length; i++) if (Q[i][0] < Q[b][0]) b = i; const [, k] = Q[b]; Q[b] = Q[Q.length - 1]; Q.pop(); if (k === B) break; if (from[k] < -1) continue; const kx = k % W, kz = Math.floor(k / W); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = kx + i, Z = kz + j; if (!i && !j || X < 0 || Z < 0 || X >= W || Z >= H) continue; const n = Z * W + X, c = D[k] + Math.hypot(i, j) * (g[n] + g[k]) / 2; if (c < D[n] - 1e-4) { D[n] = c; from[n] = k; Q.push([c + Math.hypot(X - B % W, Z - Math.floor(B / W)), n]); } } }
+    const P = [[tx, tz]]; for (let k = from[B]; k >= 0 && k !== A; k = from[k]) P.push([ox + (k % W + .5) * q, oz + (Math.floor(k / W) + .5) * q]); P.push([x, z]); P.reverse();
+    const cost = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(l / .5)); let c = 0; for (let i = 0; i <= n; i++) c = Math.max(c, g[id(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)]); return c; };
+    const out = [P[0]]; let i = 0; while (i < P.length - 1) { let j = P.length - 1; while (j > i + 1 && cost(P[i], P[j]) > 1.7) j--; out.push(P[j]); i = j; } return out;
+  }
 }
 
 /* ---------- маршруты ---------- */
@@ -106,8 +116,8 @@ const OFF = 3.4, LN = 2.5; // самосвал едет между рядами,
 /* ближайшая улица к точке: v — поперечная, h — проспект */
 const snap = (x, z) => { const v = Math.sign(x || 1) * VX, dv = Math.abs(x - v), dh = Math.abs(z); return dh <= dv ? { x: clamp(x, -HALF[0], HALF[0]), z: 0, s: 'h' } : { x: v, z, s: 'v' + Math.sign(v) }; };
 const link = (a, b) => { const p = [[a.x, a.z]]; if (a.s !== b.s) { if (a.s[0] === 'v') p.push([a.x, 0]); if (b.s[0] === 'v') p.push([b.x, 0]); } p.push([b.x, b.z]); return p; };
+export const plen = p => { let l = 0; for (let i = 1; i < p.length; i++) l += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return l; };
 const gates = d => d.gate.map(g => g.map(([x, z]) => [x + d.o[0], z + d.o[1]]));
-const plen = p => { let l = 0; for (let i = 1; i < p.length; i++) l += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return l; };
 /* движение правостороннее: участки вдоль улиц сдвигаются с осевой вправо по ходу */
 const lanes = P => { P = P.filter((p, i) => !i || Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) > .3); const sh = P.slice(1).map(([x, z], i) => { const [a, b] = P[i], dx = x - a, dz = z - b; return Math.abs(b) < .1 && Math.abs(z) < .1 ? [0, Math.sign(dx) * LN] : Math.abs(Math.abs(a) - VX) < .1 && Math.abs(x - a) < .1 ? [-Math.sign(dz) * LN, 0] : [0, 0]; }); return P.map(([x, z], i) => { if (!i) return [x, z]; const a = sh[i - 1], b = sh[i] || [0, 0]; return [x + (a[0] || b[0]), z + (a[1] || b[1])]; }); };
 /* путь от точки до объекта по улицам и съездам */
