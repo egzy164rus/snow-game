@@ -49,19 +49,19 @@ export class Flakes {
   constructor(scene, sim, max = 60000) {
     this.max = max; this.sim = sim; this.off = new THREE.Vector3(); const g = this.g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const s = new Float32Array(max * 4); for (let i = 0; i < s.length; i++) s[i] = Math.random(); g.setAttribute('sd', new THREE.InstancedBufferAttribute(s, 4)); g.instanceCount = 0;
-    this.u = Object.assign({ uOff: { value: this.off }, uC: { value: new THREE.Vector3() }, uSize: { value: .006 }, uVel: { value: new THREE.Vector3() }, sMap: { value: null }, sOcc: { value: sim.occMain.texture }, uD: { value: new THREE.Vector3(0, -1, 0) }, uOuterH: { value: 0 }, uPx: { value: 1e-3 }, uNear: { value: .25 }, uTurb: { value: 1 } }, G);
+    this.u = Object.assign({ uOff: { value: this.off }, uC: { value: new THREE.Vector3() }, uSize: { value: .006 }, uVel: { value: new THREE.Vector3() }, sMap: { value: null }, uOW: { value: new THREE.Vector2() }, sCity: { value: sim.C.texture }, sOcc: { value: sim.occMain.texture }, uD: { value: new THREE.Vector3(0, -1, 0) }, uOuterH: { value: 0 }, uPx: { value: 1e-3 }, uNear: { value: .25 }, uTurb: { value: 1 } }, G);
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: this.u,
       vertexShader: `${GLSL_COMMON}${GLSL_ATMO}
-        attribute vec4 sd; uniform vec3 uOff,uC,uVel,uD; uniform float uSize,uOuterH,uPx,uTurb,uNear; uniform sampler2D sMap,sOcc; varying vec2 vQ; varying float vA,vB; varying vec3 vCol;
+        attribute vec4 sd; uniform vec2 uOW; uniform sampler2D sCity; uniform vec3 uOff,uC,uVel,uD; uniform float uSize,uOuterH,uPx,uTurb,uNear; uniform sampler2D sMap,sOcc; varying vec2 vQ; varying float vA,vB; varying vec3 vCol;
         void main(){
           vec3 B=vec3(30.,14.,30.); float sf=.75+.5*sd.w;
           vec3 p=fract(sd.xyz+uOff*vec3(.8+.4*sd.w,sf,.8+.4*sd.w)/B+vec3(0.,0.,0.));
           p=(p-uC/B); p=fract(p)*B+uC-B*.5+vec3(0.,B.y*.22,0.);
           float ph=sd.w*40.+sd.x*20.; float T=uTime;
           p.x+=sin(T*(1.1+sd.y)+ph)*.16*uTurb+sin(p.y*.7+T*.6+p.z*.4)*.35*uTurb; p.z+=cos(T*(1.3+sd.x)+ph*1.3)*.16*uTurb+cos(p.y*.6-T*.5+p.x*.35)*.35*uTurb;
-          float hs=all(lessThan(abs(p.xz),HXZ))?textureLod(sMap,p.xz/LXZ+.5,0.).x:uOuterH; float y0=ground(p.xz)+hs;
-          vec2 oq=p.xz-uD.xz/uD.y*p.y; float oc=textureLod(sOcc,oq/(HXZ*1.3)*.5+.5,0.).x; vec2 ob=abs(oq)/(HXZ*1.3);
+          vec2 lw=p.xz-uWin; float hs=all(lessThan(abs(lw),HXZ))?textureLod(sMap,lw/LXZ+.5,0.).x:textureLod(sCity,p.xz/CXZ+.5,0.).x; float y0=ground(p.xz)+hs;
+          vec2 oq=p.xz-uOW-uD.xz/uD.y*p.y; float oc=textureLod(sOcc,oq/(HXZ*1.3)*.5+.5,0.).x; vec2 ob=abs(oq)/(HXZ*1.3);
           float ok=step(y0,p.y)*(max(ob.x,ob.y)<1.&&oc>p.y+.1?0.:1.);
           vec4 mv=viewMatrix*vec4(p,1.); float d=-mv.z; float sz=uSize*(.55+.9*sd.z*sd.z);
           /* боке у самых близких, минимум ~1px у дальних с сохранением энергии */
@@ -78,7 +78,7 @@ export class Flakes {
   update(dt, cam) {
     const P = this.sim.p, T = P.temp, warm = Math.min(1, Math.max(0, (T + 14) / 14)), wet = Math.min(1, (P.rain || 0) / .4), vf = (.75 + .55 * warm) * (1 - wet) + 7.5 * wet;
     const w = P.wind; this.u.uVel.value.set(w.x * .42, -vf, w.y * .42); this.off.addScaledVector(this.u.uVel.value, dt); this.u.uC.value.copy(cam.position); this.u.uSize.value = (.0050 + .0070 * warm * warm) * (1 - wet) + .0026 * wet; this.u.uTurb.value = 1 + Math.hypot(w.x, w.y) * .06;
-    this.sim.fallDir(this.u.uD.value); this.u.sMap.value = this.sim.map.textures[0]; this.u.uOuterH.value = this.sim.outer.h;
+    this.sim.fallDir(this.u.uD.value); this.u.uOW.value.set(this.sim.occX || 0, this.sim.occZ || 0); this.u.sMap.value = this.sim.map.textures[0]; this.u.uOuterH.value = this.sim.outer.h;
     const k = Math.min(1, Math.max(P.snowRate > .02 ? Math.pow(P.snowRate / 5, .75) : wet * .5, 0) + G.uDrift.value * .45); this.g.instanceCount = Math.round(this.max * k); this.mesh.visible = this.g.instanceCount > 0;
   }
 }

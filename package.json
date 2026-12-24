@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Игра про уборку снега: физика снега на WebGL 2, шесть машин, четыре объекта",
+  "description": "Игра про уборку снега: физика снега на WebGL 2, шесть машин, один город без загрузок",
   "scripts": {
     "build": "node build.mjs",
     "test": "node test/world.test.mjs"

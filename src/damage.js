@@ -1,17 +1,19 @@
 /* Ломаемое имущество: знаки, фонари, секции забора, щиты, шлагбаумы. Слабый удар гнёт, сильный валит.
    Поваленное остаётся лежать и запоминается, городская служба восстанавливает его через полтора суток. */
 import * as THREE from 'three';
-import { G, clamp, lerp, ground } from './common.js';
+import { clamp, lerp, ground } from './common.js';
 export const KINDS = { sign: { n: 'дорожный знак', v: .9, L: 2.6, fine: 1500 }, lamp: { n: 'фонарь', v: 2.3, L: 6.5, fine: 7000 }, fence: { n: 'забор', v: .8, L: .9, fine: 900 }, board: { n: 'рекламный щит', v: .8, L: 1, fine: 1800 }, flag: { n: 'угловой флажок', v: .4, L: 1.4, fine: 400 }, boom: { n: 'шлагбаум', v: 1.0, L: 1.1, fine: 2500 } };
 const REPAIR = 36, UP = new THREE.Vector3(), Q = new THREE.Quaternion();
 export class Damage {
   constructor(ctx, site, rec, now, regr) {
     this.ctx = ctx; this.site = site; this.rec = rec; this.now = now; this.regr = regr; this.act = []; let dirty = false;
-    site.breaks.forEach((b, i) => { b.i = i; b.q0 = b.g.quaternion.clone(); b.a = 0; b.w = 0; b.fell = false; for (const o of b.hits) o.brk = b; const r = rec[i]; if (!r) return; if (now() - r[3] > REPAIR || now() < r[3]) { delete rec[i]; return; } b.a = r[0]; b.dx = r[1]; b.dz = r[2]; b.up = r[4] || 0; if (b.a > 1) { this.drop(b); if (b.solid) dirty = true; } this.pose(b); }); if (dirty) regr(null);
+    site.breaks.forEach((b, i) => { b.i = i; b.dm = this; b.q0 = b.g.quaternion.clone(); b.a = 0; b.w = 0; b.fell = false; for (const o of b.hits) o.brk = b; const r = rec[i]; if (!r) return; if (now() - r[3] > REPAIR || now() < r[3]) { delete rec[i]; return; } b.a = r[0]; b.dx = r[1]; b.dz = r[2]; b.up = r[4] || 0; if (b.a > 1) { this.drop(b); if (b.solid) dirty = true; } this.pose(b); }); if (dirty) regr(null);
   }
   /* упавшее ложится на снег, а не на землю под ним */
   pose(b) { b.gy ??= b.g.position.y; if (b.kind !== 'boom') b.g.position.y = b.gy + (b.up || 0) * clamp(b.a / 1.4, 0, 1) ** 2; if (b.kind === 'boom') { const k = b.a / 1.47; b.y0 ??= b.g.position.y; b.g.position.y = lerp(b.y0, .12, k); b.g.rotation.set(0, b.dx * .35 * k, .3 * k); return; } UP.set(b.dz, 0, -b.dx).normalize(); b.g.quaternion.copy(Q.setFromAxisAngle(UP, b.a)).multiply(b.q0); }
-  drop(b) { b.fell = true; const S = this.site; for (const o of b.hits) { let i = S.solids.indexOf(o); if (i >= 0) S.solids.splice(i, 1); i = S.circles.indexOf(o); if (i >= 0) S.circles.splice(i, 1); } for (const c of b.caps || []) c.visible = false; if (b.light !== undefined && b.light < 4) G.uLampPos.value[b.light].set(0, 90, 0); if (b.bulb) b.bulb.visible = false; }
+  drop(b) { b.fell = true; for (const o of b.hits) o.off = 1; for (const c of b.caps || []) c.visible = false; if (b.lamp) b.lamp.off = 1; if (b.bulb) b.bulb.visible = false; }
+  /* бригада восстановила сломанное, пока вас не было рядом */
+  repair(x, z) { let n = 0; for (const b of this.site.breaks) { const r = this.rec[b.i]; if (!r || this.now() - r[3] < REPAIR || Math.hypot(b.x - x, b.z - z) < 45) continue; delete this.rec[b.i]; b.fell = false; b.a = b.w = b.up = 0; b.g.quaternion.copy(b.q0); b.g.position.y = b.gy ?? b.g.position.y; for (const o of b.hits) o.off = 0; for (const c of b.caps || []) c.visible = true; if (b.lamp) b.lamp.off = 0; if (b.bulb) b.bulb.visible = true; if (b.solid) n = 1; } if (n) this.regr(null); }
   puffs(b, dx, dz) { const f = this.ctx.fx, y = ground(b.x, b.z), L = KINDS[b.kind].L; for (let i = 0; i < 5; i++) f.puff(b.x + (Math.random() - .5), y + L * (.3 + Math.random() * .7), b.z + (Math.random() - .5), dx * .6, -.4, dz * .6, .22, .9, .5); }
   /* v — скорость сближения, m — машина. Повалили — возвращает штраф и слова, удар слабый — null */
   smash(o, v, m) {

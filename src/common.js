@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 
 /* ---------- Общие константы ---------- */
-export const LX = 61.44, LZ = 30.72;   // площадка вытянута горизонтально, м
+export const LX = 61.44, LZ = 30.72;   // окно точной физики снега, м: едет по городу вместе с машиной
 export const HX = LX / 2, HZ = LZ / 2;
+export const CX = 307.2, CZ = 215.04;  // весь город, м: его снег хранится клетками по 12 см
+export const WIN = { x: 0, z: 0 };     // где сейчас центр окна
 
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -14,18 +16,19 @@ export function rng(seed) {
   return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
 
-/* ---------- Рельеф: функцию задаёт текущий объект, на GPU он лежит текстурой uGT ---------- */
+/* ---------- Рельеф города: функция в town.js, на GPU лежит текстурой uGT ---------- */
 let groundFn = () => 0;
 export const setGround = f => { groundFn = f; };
-export const ground = (x, z) => groundFn(clamp(x, -HX, HX), clamp(z, -HZ, HZ));
+export const ground = (x, z) => groundFn(x, z);
 
 export const GLSL_COMMON = /* glsl */`
 #define LXZ vec2(${LX.toFixed(3)},${LZ.toFixed(3)})
 #define HXZ vec2(${HX.toFixed(3)},${HZ.toFixed(3)})
-uniform sampler2D uGT;
+#define CXZ vec2(${CX.toFixed(3)},${CZ.toFixed(3)})
+uniform sampler2D uGT; uniform vec2 uWin;
 float hash12(vec2 p){ vec3 p3=fract(vec3(p.xyx)*.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
 vec3 hash32(vec2 p){ vec3 p3=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); p3+=dot(p3,p3.yxz+33.33); return fract((p3.xxy+p3.yzz)*p3.zyx); }
-float ground(vec2 p){ return textureLod(uGT,p/LXZ+.5,0.).x; }
+float ground(vec2 p){ return textureLod(uGT,p/CXZ+.5,0.).x; }
 float driftNoise(vec2 p){
   return 1.+.12*sin(p.x*.41+1.3*sin(p.y*.35))*cos(p.y*.47+.6)+.06*sin(p.x*1.1+p.y*.9)+.03*sin(p.x*2.7-p.y*3.1+sin(p.x*1.2));
 }
@@ -67,7 +70,7 @@ export function makeNoiseTexture(N = 256) {
 
 /* ---------- Глобальные uniform'ы освещения/погоды (общие ссылки для всех материалов) ---------- */
 export const G = {
-  uTime: { value: 0 },
+  uTime: { value: 0 }, uCut: { value: new THREE.Vector4() },
   uSunDir: { value: new THREE.Vector3(.8, .3, -.4).normalize() },
   uSunCol: { value: new THREE.Color() },
   uZen: { value: new THREE.Color() },
@@ -78,11 +81,11 @@ export const G = {
   uCloud: { value: 0 },
   uFog: { value: .012 },
   uLampPos: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 50, 0)) },
-  uLampCol: { value: new THREE.Color() },
+  uLampCol: { value: new THREE.Color() }, uLampW: { value: [1, 1, 1, 1] }, uWin: { value: new THREE.Vector2() },
   uSpotP: { value: new THREE.Vector3() }, uSpotD: { value: new THREE.Vector3(0, 0, 1) }, uSpotC: { value: new THREE.Color(0, 0, 0) },
   uBeaP: { value: new THREE.Vector3() }, uBeaC: { value: new THREE.Color(0, 0, 0) },
   uVeh: { value: new THREE.Vector4(0, 0, 1, 0) }, uVehS: { value: new THREE.Vector3(1, 1, 0) },
-  uCar: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(999, 0, 1, 0)) }, uCarS: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(1, 1, 0)) }, uRut: { value: 0 },
+  uCar: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(999, 0, 1, 0)) }, uCarS: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(1, 1, 0)) }, 
   uTrk: { value: new THREE.Vector4(0, 0, 1, 0) }, uTrkS: { value: new THREE.Vector3(1, 1, 0) },
   uGT: { value: null },
   uNoise: { value: null },
@@ -94,7 +97,7 @@ export const G = {
 export const GLSL_ATMO = /* glsl */`
 uniform float uTime,uCloud,uFog,uDrift;
 uniform vec3 uSunDir,uSunCol,uZen,uHor,uGlow,uAmbSky,uAmbGnd,uLampPos[4],uLampCol,uSpotP,uSpotD,uSpotC,uBeaP,uBeaC;
-uniform vec2 uWind,uDriftOff;
+uniform vec2 uWind,uDriftOff; uniform float uLampW[4];
 uniform sampler2D uNoise;
 vec3 skyCol(vec3 d){
   float h=max(d.y,0.);
@@ -106,13 +109,13 @@ vec3 skyCol(vec3 d){
 /* фонари/прожекторы, фары и маячок: облучённость поверхности (w — «заворот» света за терминатор) */
 vec3 lampsN(vec3 P,vec3 N,float w){
   vec3 r=vec3(0.);
-  for(int i=0;i<4;i++){ vec3 l=uLampPos[i]-P; float d2=dot(l,l); r+=uLampCol*max(0.,(dot(N,l*inversesqrt(d2))+w)/(1.+w))/(d2+.35); }
+  for(int i=0;i<4;i++){ vec3 l=uLampPos[i]-P; float d2=dot(l,l); r+=uLampW[i]*uLampCol*max(0.,(dot(N,l*inversesqrt(d2))+w)/(1.+w))/(d2+.35); }
   vec3 l=uSpotP-P; float d2=dot(l,l); vec3 u=l*inversesqrt(d2); r+=uSpotC*smoothstep(.80,.95,dot(-u,uSpotD))*max(0.,(dot(N,u)+w+.12)/(1.+w))/(d2+1.);
   l=uBeaP-P; d2=dot(l,l); r+=uBeaC*max(0.,(dot(N,l*inversesqrt(d2))+w)/(1.+w))/(d2+1.);
   return r;
 }
 vec3 lampsV(vec3 P){
-  vec3 r=vec3(0.); for(int i=0;i<4;i++){ vec3 l=uLampPos[i]-P; r+=uLampCol/(dot(l,l)+.6); }
+  vec3 r=vec3(0.); for(int i=0;i<4;i++){ vec3 l=uLampPos[i]-P; r+=uLampW[i]*uLampCol/(dot(l,l)+.6); }
   vec3 l=uSpotP-P; float d2=dot(l,l); r+=uSpotC*smoothstep(.80,.95,dot(-l*inversesqrt(d2),uSpotD))/(d2+1.); l=uBeaP-P; r+=uBeaC/(dot(l,l)+1.); return r;
 }
 vec3 applyFog(vec3 c, vec3 P){

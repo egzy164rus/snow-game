@@ -3,14 +3,14 @@ import { LX, LZ, HX, HZ, G, GLSL_COMMON, GLSL_ATMO, GLSL_SNOWLIT } from './commo
 
 const lightU = () => Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.lights), G);
 
-/* за границей объекта улицу накатали машины: колеи и сбитый снег между ними */
-const RUT = `uniform float uRut; float rut(vec2 p){ if(uRut<.5||abs(p.y)>7.) return 1.; float l=abs(abs(abs(p.y)-3.5)-1.75),t=abs(l-.78); return mix(1.,mix(.18,.62,smoothstep(.12,.34,t)),smoothstep(7.,6.5,abs(p.y))); }`;
+/* за окном точной физики снег берётся из городской карты 12 см: те же высоты, плотность и влага. За краем города — ровное поле */
+const FAR = `uniform sampler2D sCity,uMask; uniform float uOuterH,uOuterD; vec4 cityS(vec2 p){ vec2 q=p/CXZ+.5, d=max(abs(p)-CXZ*.5,0.); vec4 s=textureLod(sCity,q,0.); float o=smoothstep(.5,5.,max(d.x,d.y)); if(o>0.){ float h=uOuterH*driftNoise(p); if(textureLod(uMask,q,0.).b<.5) s=mix(s,vec4(h,h*uOuterD,0.,0.),o); } return s; }`;
 
 /* ================= Поверхность снега ================= */
 export function snowSurfaceMaterial(sim) {
   const uniforms = Object.assign(lightU(), {
     sMap: { value: sim.map.textures[0] }, sNrm: { value: sim.map.textures[1] },
-    uOuterH: { value: .3 }, uOuterD: { value: .1 }, uView: { value: 0 }, uAlb: { value: null }, uMask: { value: null }, uZoneA: { value: 0 }, uDirt: { value: .3 },
+    sCity: { value: sim.C.texture }, uAlbD: { value: null }, uDR: { value: new THREE.Vector4(0, 0, 0, 0) }, uZR: { value: new THREE.Vector2(1e4, 0) }, uOuterH: { value: .3 }, uOuterD: { value: .1 }, uView: { value: 0 }, uAlb: { value: null }, uMask: { value: null }, uZoneA: { value: 0 }, uDirt: { value: .3 },
   });
   return new THREE.ShaderMaterial({
     uniforms, lights: true,
@@ -18,10 +18,10 @@ export function snowSurfaceMaterial(sim) {
       #include <common>
       #include <shadowmap_pars_vertex>
       ${GLSL_COMMON}
-      uniform sampler2D sMap; uniform float uOuterH; varying vec3 vP; ${RUT}
+      uniform sampler2D sMap; varying vec3 vP; ${FAR}
       void main(){
-        vec2 p=position.xz; vec2 ed=HXZ-abs(p); float e=1.-smoothstep(.15,1.,min(ed.x,ed.y));
-        float h=mix(textureLod(sMap,clamp(p/LXZ+.5,0.,1.),0.).x,uOuterH*driftNoise(p)*rut(p),e);
+        vec2 l=position.xz, p=l+uWin; vec2 ed=HXZ-abs(l); float e=1.-smoothstep(.15,1.,min(ed.x,ed.y));
+        float h=textureLod(sMap,clamp(l/LXZ+.5,0.,1.),0.).x; if(e>0.) h=mix(h,cityS(p).x,e);
         vP=vec3(p.x,ground(p)+h+position.y,p.y);
         vec4 worldPosition=vec4(vP,1.); vec3 transformedNormal=(viewMatrix*vec4(0.,1.,0.,0.)).xyz;
         #include <shadowmap_vertex>
@@ -36,20 +36,17 @@ export function snowSurfaceMaterial(sim) {
       ${GLSL_COMMON}
       ${GLSL_ATMO}
       ${GLSL_SNOWLIT}
-      uniform sampler2D sMap,sNrm,uAlb,uMask; uniform float uOuterH,uOuterD,uZoneA,uDirt; uniform int uView; uniform vec4 uVeh,uTrk; uniform vec3 uVehS,uTrkS;
-      float boxAO(vec2 p,vec4 v,vec3 s){ vec2 q=p-v.xy; q=abs(vec2(q.x*v.z-q.y*v.w,q.x*v.w+q.y*v.z))-s.xy+.35; float d=length(max(q,0.))+min(max(q.x,q.y),0.); return 1.-s.z*smoothstep(.95,-.25,d); } uniform vec4 uCar[4]; uniform vec3 uCarS[4]; ${RUT} varying vec3 vP;
+      uniform sampler2D sMap,sNrm,uAlb,uAlbD; uniform float uZoneA,uDirt; uniform vec4 uDR; uniform vec2 uZR; uniform int uView; uniform vec4 uVeh,uTrk; uniform vec3 uVehS,uTrkS;
+      float boxAO(vec2 p,vec4 v,vec3 s){ vec2 q=p-v.xy; q=abs(vec2(q.x*v.z-q.y*v.w,q.x*v.w+q.y*v.z))-s.xy+.35; float d=length(max(q,0.))+min(max(q.x,q.y),0.); return 1.-s.z*smoothstep(.95,-.25,d); } uniform vec4 uCar[4]; uniform vec3 uCarS[4]; ${FAR} varying vec3 vP;
       vec3 heat(float t){ t=clamp(t,0.,1.)*4.; vec3 a=vec3(.10,.20,.52),b=vec3(.05,.50,.62),c=vec3(.38,.72,.36),d=vec3(.98,.78,.18),e=vec3(.86,.18,.10); return t<1.?mix(a,b,t):t<2.?mix(b,c,t-1.):t<3.?mix(c,d,t-2.):mix(d,e,t-3.); }
       void main(){
-        vec2 p=vP.xz; vec2 ed=HXZ-abs(p); float e=1.-smoothstep(.15,1.,min(ed.x,ed.y));
-        vec2 uv=p/LXZ+.5; vec4 s=vec4(0.),n=vec4(0.);
+        vec2 p=vP.xz, l=p-uWin; vec2 ed=HXZ-abs(l); float e=1.-smoothstep(.15,1.,min(ed.x,ed.y));
+        vec2 uv=l/LXZ+.5, cv=p/CXZ+.5; vec4 s=vec4(0.),n=vec4(0.);
         s=texture2D(sMap,uv); n=texture2D(sNrm,uv);
         /* на отвесных стенках следа — сглаженная нормаль и шум, спроецированный сбоку */
         float steep=smoothstep(.55,.85,length(n.xy)); vec4 nb=texture2D(sNrm,uv,2.2); n=mix(n,vec4(nb.xy*min(1.25,.97/max(length(nb.xy),1e-3)),mix(n.z,nb.z,.7),nb.w),steep*.85);
-        vec2 e2=vec2(.12,0.); float dc=driftNoise(p)*rut(p);
-        float g0=ground(p)+uOuterH*dc;
-        vec2 on=-vec2(ground(p+e2)+uOuterH*driftNoise(p+e2)*rut(p+e2)-g0,ground(p+e2.yx)+uOuterH*driftNoise(p+e2.yx)*rut(p+e2.yx)-g0)/e2.x;
-        on/=sqrt(1.+dot(on,on));
-        s=mix(s,vec4(uOuterH*dc,uOuterD,0.,0.),e); n=mix(n,vec4(on,1.,1.),e);
+        if(e>0.){ vec4 c=cityS(p), cx=cityS(p+vec2(.12,0.)), cz=cityS(p+vec2(0.,.12)), dx=cityS(p-vec2(.12,0.)), dz=cityS(p-vec2(0.,.12)); vec2 on=-vec2(ground(p+vec2(.12,0.))+cx.x-ground(p-vec2(.12,0.))-dx.x,ground(p+vec2(0.,.12))+cz.x-ground(p-vec2(0.,.12))-dz.x)/.24; on/=sqrt(1.+dot(on,on));
+          float cu=clamp(1.-(cx.x+cz.x+dx.x+dz.x-4.*c.x)*1.6,.62,1.); s=mix(s,vec4(c.x,c.x>1e-4?c.y/c.x:uOuterD,c.z,c.w),e); n=mix(n,vec4(on,cu,1.),e); steep*=1.-e; }
         float dist=length(cameraPosition-vP), px=max(length(dFdx(p)),length(dFdy(p)));
         float near=1./(1.+px*px*2500.);
         /* микрорельеф: зерно, наст, рыхлая крошка */
@@ -59,7 +56,7 @@ export function snowSurfaceMaterial(sim) {
         vec2 dn=(t1.rg-.5)*.10*(1.-.6*pack)+(t2.rg-.5)*(.10+.42*loose)*near+(t3.rg-.5)*(.16+.30*loose)*near*(1.-.5*pack);
         vec3 N; N.xz=n.xy+dn; N.y=sqrt(max(1.-dot(n.xy,n.xy),.02)); N=normalize(N);
         float ao=n.z*(1.-.22*loose*(1.-t2.b)*near)*boxAO(p,uVeh,uVehS)*boxAO(p,uTrk,uTrkS); for(int i=0;i<4;i++) if(uCarS[i].z>0.) ao*=boxAO(p,uCar[i],uCarS[i]);
-        vec4 mk=texture2D(uMask,uv);
+        vec4 mk=texture2D(uMask,cv); { vec2 zq=abs(p-uZR)-HXZ; if(max(zq.x,zq.y)>0.) mk.r=0.; }
         float vis=n.w*getShadowMask();
         vec3 c=snowLit(vP,N,ao,vis,s.y,s.w*(1.-mk.g),loose,px);
         c*=mix(vec3(1.),vec3(.80,.765,.72),uDirt*loose*smoothstep(.13,.3,s.y)*smoothstep(.25,.7,t2.b));
@@ -75,10 +72,10 @@ export function snowSurfaceMaterial(sim) {
         float icy=smoothstep(.62,.76,s.y)*(1.-smoothstep(.045,.075,s.x))*smoothstep(.0015,.004,s.x)*(1.-mk.g)*(1.-s.w*.8), wetA=smoothstep(.25,.8,s.w)*(1.-smoothstep(.004,.02,s.x))*(1.-mk.g);
         cover*=1.-icy*.88; cover=mix(cover,cover*.15,wetA);
         if(cover<.999){
-          vec3 soil=texture2D(uAlb,uv).rgb; float ice=mk.g; vec3 Vv=normalize(cameraPosition-vP);
+          vec3 soil=texture2D(uAlb,cv).rgb; { vec2 dq=abs(p-uDR.xy)-HXZ; if(uDR.z>.5&&max(dq.x,dq.y)<0.) soil=texture2D(uAlbD,(p-uDR.xy)/LXZ+.5).rgb; } float ice=mk.g; vec3 Vv=normalize(cameraPosition-vP);
           soil*=mix(.72+.56*t3.b,1.,ice)*mix(.84+.32*t1.b,1.,ice);
           vec3 Ng=normalize(vec3(n.xy*(1.-ice)+(t2.rg-.5)*mix(.5,.05,ice)+(t3.rg-.5)*mix(.7,.06,ice)*(1.-ice*s.w),1.).xzy);
-          float polish=mix(mix(.10,.35,mk.b),mix(.32,1.,s.w),ice);
+          float polish=mix(.19,mix(.32,1.,s.w),ice);
           soil=mix(soil,soil*.80+vec3(.10,.12,.13),ice*(1.-s.w)*(.35+.65*t2.b));
           soil*=1.-wetA*.42; soil=mix(soil,soil*.72+vec3(.055,.075,.09),icy*(.55+.45*t2.b)); polish=max(polish,max(wetA*.8,icy*(.55+.35*t1.b))); Ng=normalize(mix(Ng,vec3(n.x*.3,1.,n.y*.3),max(wetA*.9,icy*.8)));
           vec3 gc=soil*(uSunCol*max(dot(Ng,uSunDir),0.)*vis+mix(uAmbGnd,uAmbSky,.8)*ao+lampsN(vP,Ng,0.))*.31831;
@@ -175,7 +172,7 @@ export function capMaterial({ roof = false, shell = false, T = { value: 0 } } = 
 /* ================= Обычные материалы + припорошенность + общий туман ================= */
 /* крытые места базы [x0, z0, x1, z1]: на вещах под крышей снег не лежит */
 export const ROOF = { value: [new THREE.Vector4(0, 0, -1, -1), new THREE.Vector4(0, 0, -1, -1)] };
-export function patchStd(m, { snow = null, boots = null, grime = null, y0 = null } = {}) {
+export function patchStd(m, { snow = null, boots = null, grime = null, y0 = null, cut = false } = {}) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, G); s.uniforms.uSnow = snow || { value: 0 }; s.uniforms.uBoot = boots || { value: -99 }; s.uniforms.uGrime = grime || { value: 0 }; s.uniforms.uY0 = y0 || { value: 0 }; s.uniforms.uRoof = ROOF;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying vec3 vDP;')
@@ -185,8 +182,10 @@ export function patchStd(m, { snow = null, boots = null, grime = null, y0 = null
         w_=instanceMatrix*w_;
         #endif
         vWP=(modelMatrix*w_).xyz; vWN=inverseTransformDirection(transformedNormal,viewMatrix); vDP=${grime ? 'position' : 'vWP'}; }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying vec3 vDP; uniform float uSnow,uBoot,uGrime,uY0; uniform vec4 uRoof[2]; float gGr=0.;\n${GLSL_ATMO}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying vec3 vDP; uniform float uSnow,uBoot,uGrime,uY0; uniform vec4 uRoof[2];${cut ? ' uniform vec4 uCut;' : ''} float gGr=0.;\n${GLSL_ATMO}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>${cut ? `
+        /* то, что стоит между камерой и машиной, растворяется сеткой */
+        if(uCut.w>0.){ vec3 ax=uCut.xyz-cameraPosition; float L=length(ax); ax/=L; vec3 r=vWP-cameraPosition; float t=dot(r,ax), a=smoothstep(uCut.w*.7,uCut.w,length(r-ax*t))+smoothstep(L-2.6,L-1.6,t); if(a<.99&&a<=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))) discard; }` : ''}
         { vec2 q=vDP.xz*1.7+vDP.y*vec2(1.1,.7); float n=texture2D(uNoise,q).b, n2=texture2D(uNoise,q*4.1).b;
           float up=normalize(vWN).y; float nf=texture2D(uNoise,q*11.).b; float k=smoothstep(.60,1.06,up*.62+uSnow*.80+(n-.5)*.26+(n2-.5)*.24+(nf-.5)*.30)*smoothstep(.05,.5,up)*step(.001,uSnow);${grime ? '' : ' for(int i=0;i<2;i++) if(vWP.x>uRoof[i].x&&vWP.z>uRoof[i].y&&vWP.x<uRoof[i].z&&vWP.z<uRoof[i].w&&vWP.y<5.2) k=0.;'}
           float n3=texture2D(uNoise,vec2(vWP.x+vWP.y*.9,vWP.z-vWP.y*.8)*3.3).b; float bt=smoothstep(.05,-.12,vWP.y-uBoot-(n3-.5)*.22)*smoothstep(.12,.85,n3)*.7;
@@ -196,7 +195,7 @@ export function patchStd(m, { snow = null, boots = null, grime = null, y0 = null
         roughnessFactor=mix(roughnessFactor,.96,gGr);`)
       .replace('#include <fog_fragment>', `gl_FragColor.rgb=applyFog(gl_FragColor.rgb,vWP);`);
   };
-  m.customProgramCacheKey = () => 'snowpatch3' + !!grime;
+  m.customProgramCacheKey = () => 'snowpatch4' + !!grime + !!cut;
   return m;
 }
 
