@@ -46,3 +46,33 @@ export class Digger {
     return placed;
   }
 }
+
+/* =====================================================================
+   ТРАНШЕЯ И КОТЛОВАН (этап 3)
+   Прямоугольник L×W на земле, нужная глубина depth. Прогресс — средняя доля
+   заданной глубины по клеткам 12 см. Оплата: за фактически вынутый объём
+   и премия, если выполнено 90 % и больше. Состояние — в самой земле, поэтому
+   хранится без отдельного учёта.
+   ===================================================================== */
+export const PIT_RATE = 350, PIT_BONUS = 1500, PIT_DONE = .9;
+
+export class Pit {
+  /* earth — слой земли; o = { x, z, ang, L, W, depth } (м, рад) */
+  constructor(earth, o) {
+    this.o = { ...o }; this.k = earth.k; const k = earth.k, hx = earth.CX / 2, hz = earth.CZ / 2, c = Math.cos(o.ang || 0), s = Math.sin(o.ang || 0);
+    const R = Math.hypot(o.L, o.W) / 2 + .2, EW = 2560, EH = 1792, cells = [];
+    const i0 = Math.max(0, Math.floor((o.x - R + hx) / k)), i1 = Math.min(EW - 1, Math.ceil((o.x + R + hx) / k));
+    const j0 = Math.max(0, Math.floor((o.z - R + hz) / k)), j1 = Math.min(EH - 1, Math.ceil((o.z + R + hz) / k));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const dx = (i + .5) * k - hx - o.x, dz = (j + .5) * k - hz - o.z, u = dx * c + dz * s, v = -dx * s + dz * c;
+      if (Math.abs(u) <= o.L / 2 && Math.abs(v) <= o.W / 2) cells.push(j * EW + i);
+    }
+    this.cells = cells; this.target = cells.length * k * k * o.depth;
+  }
+  /* доля заданной глубины 0..1 */
+  progress(earth) { let s = 0; const d = earth.d, D = this.o.depth; for (const q of this.cells) s += Math.min(1, Math.max(0, -d[q] / D)); return this.cells.length ? s / this.cells.length : 0; }
+  /* вынутый объём внутри прямоугольника, м³ */
+  volume(earth) { let s = 0; const d = earth.d; for (const q of this.cells) if (d[q] < 0) s -= d[q]; return s * this.k * this.k; }
+  /* расчёт: { p, vol, pay, done } */
+  settle(earth) { const p = this.progress(earth), vol = this.volume(earth), done = p >= PIT_DONE; return { p, vol, done, pay: Math.round(vol * PIT_RATE + (done ? PIT_BONUS : 0)) }; }
+}
