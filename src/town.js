@@ -2,6 +2,7 @@
    Проспект вдоль x и две поперечные улицы на x = ±46; объекты и база стоят в кварталах и соединены съездами. */
 import * as THREE from 'three';
 import { G, HX, HZ, CX, CZ, clamp, smooth, setGround, ground, rng } from './common.js';
+import { Earth } from './earth.js';
 import { Site, LEVELS, buildSite, res, std, asphalt, curb, rink } from './level.js';
 import { BASE } from './base.js';
 
@@ -72,7 +73,7 @@ export const BLOCKS = [
 /* ===================== Город ===================== */
 export class Town {
   constructor(renderer, low) {
-    this.r = renderer; setGround(groundAt); this.group = new THREE.Group(); this.sites = {}; this.parts = []; this.solids = []; this.circles = []; this.big = []; this.cars = []; this.lamps = []; this.lampMeshes = []; this.R = low ? 42 : 62;
+    this.r = renderer; setGround((x, z) => groundAt(x, z) + (this.earth ? this.earth.at(x, z) : 0)); this.group = new THREE.Group(); this.sites = {}; this.parts = []; this.solids = []; this.circles = []; this.big = []; this.cars = []; this.lamps = []; this.lampMeshes = []; this.R = low ? 42 : 62;
     for (const d of ALL) { const s = buildSite(d); s.id = d.id; this.sites[d.id] = s; this.parts.push(s); }
     for (const b of BLOCKS) { const s = new Site(b.o, b.hx, b.hz); s.id = b.id; b.build(s); this.parts.push(s); }
     const bs = this.parts.flatMap(p => p.big), free = (x, z) => Math.abs(x) < HALF[0] - .6 && Math.abs(z) < HALF[1] - .6 && !onStreet(x, z, 4) && !onDrive(x, z, 1.6) && !siteAt(x, z, .5) && !bs.some(b => { const dx = x - b.x, dz = z - b.z, c = Math.cos(b.yaw), q = Math.sin(b.yaw); return Math.abs(dx * c - dz * q) < b.hx + 2 && Math.abs(dx * q + dz * c) < b.hz + 2; });
@@ -84,8 +85,10 @@ export class Town {
   _hash() { this.h = new Map(); const put = (o, r, k) => { for (let i = Math.floor((o.x - r) / 10); i <= Math.floor((o.x + r) / 10); i++) for (let j = Math.floor((o.z - r) / 10); j <= Math.floor((o.z + r) / 10); j++) { const q = i * 1000 + j; let c = this.h.get(q); if (!c) this.h.set(q, c = { s: [], c: [] }); c[k].push(o); } }; for (const o of this.solids) put(o, Math.hypot(o.hx, o.hz) + 2.5, 's'); for (const o of this.circles) put(o, o.r + 2.5, 'c'); this.none = { s: [], c: [] }; }
   at(x, z) { return this.h.get(Math.floor(x / 10) * 1000 + Math.floor(z / 10)) || this.none; }
   ice(x, z) { const o = by.rink.o; return Math.abs(x - o[0]) < HX && rink(x - o[0], z - o[1]) > -.1; }
+  /* слой земли: если копали или насыпали, текстура рельефа обновляется; true — обновлялась */
+  earthSync() { const t = G.uGT.value; if (!this.earth || !this.earth.box) return false; this.earth.syncTex(t.image.data, THREE.DataUtils.toHalfFloat); t.needsUpdate = true; return true; }
   _maps(low) {
-    /* рельеф 12 см */ const W = 2560, H = 1792, d = new Uint16Array(W * H), hf = THREE.DataUtils.toHalfFloat, h14 = hf(.14), k = CX / W; for (let j = 0; j < H; j++) { const z = (j + .5) * k - HALF[1]; for (let i = 0; i < W; i++) { const g = groundAt((i + .5) * k - HALF[0], z); d[j * W + i] = g === .14 ? h14 : hf(g); } } const t = new THREE.DataTexture(d, W, H, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; G.uGT.value = t;
+    /* рельеф 12 см */ const W = 2560, H = 1792, d = new Uint16Array(W * H), B = new Float32Array(W * H), hf = THREE.DataUtils.toHalfFloat, h14 = hf(.14), k = CX / W; for (let j = 0; j < H; j++) { const z = (j + .5) * k - HALF[1]; for (let i = 0; i < W; i++) { const g = groundAt((i + .5) * k - HALF[0], z); d[j * W + i] = g === .14 ? h14 : hf(g); B[j * W + i] = g; } } const t = new THREE.DataTexture(d, W, H, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; G.uGT.value = t; this.earth = new Earth(B, CX, CZ);
     /* маска 24 см: зона, лёд, проезжая часть, дома */ const m = new Uint8Array(MW * MH * 4), c = this.cells = new Uint8Array(MW * MH), q = .24; for (let j = 0; j < MH; j++) for (let i = 0; i < MW; i++) { const x = (i + .5) * q - HALF[0], z = (j + .5) * q - HALF[1]; if (onStreet(x, z)) { m[(j * MW + i) * 4 + 2] = 255; c[j * MW + i] = 3; } } for (const f of DRIVES) for (let j = Math.floor((f[2] + HALF[1]) / q); j < (f[3] + HALF[1]) / q; j++) for (let i = Math.floor((f[0] + HALF[0]) / q); i < (f[1] + HALF[0]) / q; i++) { m[(j * MW + i) * 4 + 2] = 255; c[j * MW + i] = 3; }
     for (const D of ALL) { const s = this.sites[D.id], i0 = Math.round((D.o[0] - HX + HALF[0]) / q), j0 = Math.round((D.o[1] - HZ + HALF[1]) / q); for (let j = 0; j < 128; j++) for (let i = 0; i < 256; i++) { const X = ((i + .5) / 256 - .5) * HX * 2, Z = ((j + .5) / 128 - .5) * HZ * 2, o = (j + j0) * MW + i + i0; m[o * 4] = D.zone(X, Z) ? 255 : 0; m[o * 4 + 1] = D.iceF?.(X, Z) ? 255 : 0; if (D.id !== 'road') m[o * 4 + 2] = 0; const v = s.cells[j * 256 + i]; if (v === 1) c[o] = 1; else if (v !== 2 && D.id !== 'road') c[o] = 0; } }
     for (const o of this.solids) { if (o.soft) continue; const co = Math.cos(o.yaw), si = Math.sin(o.yaw), r = Math.hypot(o.hx, o.hz) + .3; for (let j = Math.max(0, Math.floor((o.z - r + HALF[1]) / q)); j <= Math.min(MH - 1, (o.z + r + HALF[1]) / q); j++) for (let i = Math.max(0, Math.floor((o.x - r + HALF[0]) / q)); i <= Math.min(MW - 1, (o.x + r + HALF[0]) / q); i++) { const dx = (i + .5) * q - HALF[0] - o.x, dz = (j + .5) * q - HALF[1] - o.z; if (Math.abs(dx * co - dz * si) < o.hx + .06 && Math.abs(dx * si + dz * co) < o.hz + .06) { c[j * MW + i] = 2; if (o.big) m[(j * MW + i) * 4 + 3] = 255; } } }

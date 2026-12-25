@@ -6,7 +6,7 @@
   "description": "Игра про уборку снега: физика снега на WebGL 2, шесть машин, один город без загрузок",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test/world.test.mjs"
+    "test": "node test/world.test.mjs && node test/earth.test.mjs"
   },
   "dependencies": {
     "esbuild": "^0.28.2",
