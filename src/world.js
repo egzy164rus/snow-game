@@ -17,7 +17,7 @@ export const WX = {
   frost: { n: 'Мороз', rate: 0, wind: [0, 3], abs: [-19, -13], h: [8, 16], sky: .05 },
   thaw: { n: 'Оттепель', rate: 0, wind: [2, 6], abs: [2, 5], h: [5, 12], sky: .5 },
 };
-const NEXT = { clear: 'cloud cloud frost snow fog', cloud: 'snow snow heavy clear blizzard thaw', snow: 'cloud heavy snow clear blizzard', heavy: 'snow cloud blizzard clear', blizzard: 'clear cloud frost', fog: 'cloud clear snow icerain', rain: 'cloud icerain thaw frost', icerain: 'cloud snow frost', frost: 'clear cloud snow', thaw: 'rain rain cloud icerain' };
+const NEXT = { clear: 'cloud cloud frost snow fog', cloud: 'snow snow heavy clear blizzard thaw rain', snow: 'cloud heavy snow clear blizzard', heavy: 'snow cloud blizzard clear', blizzard: 'clear cloud frost', fog: 'cloud clear snow icerain', rain: 'cloud icerain thaw frost', icerain: 'cloud snow frost', frost: 'clear cloud snow', thaw: 'rain rain cloud icerain' };
 
 export const SITES = {
   yard: { area: 1180, w: { morning: 1.3, day: .7, evening: 1.1, night: .5 }, who: 'жильцы', why: { morning: 'утром люди не выедут со стоянки', day: 'двор завален, жалуются на проход к подъездам', evening: 'вечером негде поставить машины', night: 'к утру двор должен быть проезжим' } },
@@ -29,6 +29,18 @@ export const SITES = {
 export const part = h => { h = ((h % 24) + 24) % 24; return h < 5 ? 'night' : h < 11 ? 'morning' : h < 17 ? 'day' : h < 22 ? 'evening' : 'night'; };
 export const clock = t => { const m = Math.floor(((t % 24) + 24) % 24 * 60 + 1e-6); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 export const day = t => Math.floor(t / 24) + 1;
+/* календарь как в Farming Simulator: месяц = 3 игровых дня, год = 12 месяцев (36 дней) */
+export const DPM = 3, YEAR = 12 * DPM;
+export const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+const MON = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+const SEASON = ['Зима', 'Весна', 'Лето', 'Осень'], SOF = [0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 0];
+/* средняя температура по месяцам, °C: погода ходит около неё */
+const MEAN = [-6, -5, 0, 8, 14, 18, 20, 19, 14, 7, 1, -4];
+/* дата по часам мира: год, месяц 0..11, день месяца 1..3, сезон, средняя температура */
+export function cal(t) {
+  const d = Math.floor(t / 24), yd = ((d % YEAR) + YEAR) % YEAR, m = Math.floor(yd / DPM);
+  return { year: Math.floor(d / YEAR) + 1, m, d: (yd % DPM) + 1, name: MONTHS[m], mon: MON[m], season: SEASON[SOF[m]], mean: MEAN[m] };
+}
 
 export function newWorld(levels, R = Math.random) {
   const w = { v: 2, t: 6.5, temp: -5, base: -6, dir: 205, seg: [], sites: {}, mod: {}, crew: [], city: 1 };
@@ -38,10 +50,12 @@ export function newWorld(levels, R = Math.random) {
 }
 /* сколько часов погоды помним: полосы снега города, которые давно не читались, догоняют её по этой истории */
 export const HIST = 170;
+/* сезон решает, какая погода возможна: снег и мороз только в холод, дождь только в тепло, оттепель не летом */
+const fits = (k, base, m) => k === 'frost' ? base < -2 : WX[k].rate > 0 || k === 'icerain' ? base < 1.5 : k === 'rain' ? m > -1 : k === 'thaw' ? m < 12 : true;
 export function extend(w, R = Math.random) {
   while (w.seg[w.seg.length - 1].t1 < w.t + 40) {
-    const p = w.seg[w.seg.length - 1], o = NEXT[p.k].split(' '); let k = o[Math.floor(R() * o.length)]; const X = WX[k], r = ([a, b]) => lerp(a, b, R());
-    w.base = clamp(w.base + (R() - .5) * 4, -11, -3); w.seg.push({ k, t0: p.t1, t1: p.t1 + r(X.h), wind: r(X.wind), T: X.abs ? r(X.abs) : w.base + X.dT });
+    const p = w.seg[w.seg.length - 1], m = cal(p.t1).mean; w.base = clamp(w.base + (R() - .5) * 4 + (m - w.base) * .2, m - 5, m + 5);
+    const o = NEXT[p.k].split(' ').filter(q => fits(q, w.base, m)); if (!o.length) o.push('clear'); let k = o[Math.floor(R() * o.length)]; const X = WX[k], r = ([a, b]) => lerp(a, b, R()); w.seg.push({ k, t0: p.t1, t1: p.t1 + r(X.h), wind: r(X.wind), T: X.abs ? r(X.abs) : w.base + X.dT });
   }
   while (w.seg.length > 1 && w.seg[0].t1 < w.t - HIST) w.seg.shift(); if (w.crew?.length) w.crew = w.crew.filter(q => q.t > w.t - HIST);
 }
