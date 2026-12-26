@@ -197,7 +197,7 @@ const sosD = () => ({ id: 'sos', o: resc.at(), gate: [[[0, 0]]], hx: 9, hz: 9 })
 const act = k => { if (st.mode !== 'play') return; if (k === 'hook') return hookIt(); if (k === 'tip') return tipIt(); if (k === 'dig') { if (!digger.on && !pit) startPit(); return digger.toggle(hero); } snd.start(); if (k === 'a') hero.toggleA(); if (k === 'b') hero.toggleB(); if (k === 'c') hero.toggleC(); ui.machineState(hero); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && !TEST) { if (st.mode === 'play') { saveSite(); pause(true); } persist(); } }); addEventListener('pagehide', persist);
 function pause(v) { if (v && st.mode !== 'play' || !v && st.mode !== 'pause') return; st.mode = v ? 'pause' : 'play'; ui.mode(st.mode); if (v) { saveSite(); persist(); } snd.engine(40, 0, 0, 0, 0, false, false, 0); }
-let auto = null; const NO = { x: 0, y: 0, q: 0, brake: 0, hand: false, manual: false, neutral: false, bl: 0, bt: 0, hs: 0, hr: 0, hy: 0 }; function input(dt) { const r = ctl.read(dt); return st.mode !== 'play' || ctl.edit ? NO : auto ? { ...NO, ...auto } : r; }
+let auto = null; const NO = { x: 0, y: 0, q: 0, brake: 0, hand: false, manual: false, neutral: false, bl: 0, bt: 0, hs: 0, hr: 0, hy: 0, lx: 0, ly: 0, lp: 0 }; function input(dt) { const r = ctl.read(dt); return st.mode !== 'play' || ctl.edit ? NO : auto ? { ...NO, ...auto } : r; }
 
 /* ---------- камера ---------- */
 const CAMS = [0, 3, 1, 2]; const cam = { cp: -.17, off: 0, pitch: .44, dist: 10.5, idle: 9, tgt: new THREE.Vector3(), yaw: 0, lift: 0, init: false, orb: 0 }; { const ptr = new Map(); let pinch = 0;
