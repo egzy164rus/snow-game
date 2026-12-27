@@ -1,14 +1,17 @@
 /* Город целиком: планировка, рельеф, улицы, кварталы между объектами, маршруты.
    Проспект вдоль x и две поперечные улицы на x = ±46; объекты и база стоят в кварталах и соединены съездами. */
 import * as THREE from 'three';
-import { G, HX, HZ, CX, CZ, clamp, smooth, setGround, ground, rng } from './common.js';
+import { G, HX, HZ, CX, CZ, LX, LZ, clamp, smooth, setGround, ground, rng } from './common.js';
 import { Earth } from './earth.js';
 import { Site, LEVELS, buildSite, res, std, asphalt, curb, rink } from './level.js';
 import { BASE } from './base.js';
 
 export const ALL = [...LEVELS, BASE], VX = 46.08, SW = 7.1, WALK = 10.5; // поперечные улицы, полширины проезжей части, край тротуара
+/* сквер: летний участок для земляных заявок. Вне ALL, поэтому не входит в снежную систему и сохранение снега.
+   Объекты сквера уже стоят в квартале BLOCKS('park'); здесь только участок, ворота и место для техники. */
+export const PARK = { id: 'park', o: [0, 62], hx: 34, hz: 33, gate: [[[30, 0], [40.5, 0]]], name: 'Сквер', kind: 'Городской сквер', brief: 'Летом здесь копают под трубы, кабель и грядки. Зимой сквер не расчищаем.', fleet: ['backhoe'], spawn: { backhoe: [26, 0, Math.PI * .5] }, truck: [24, -6, Math.PI * .5], zone: () => false, ground: () => 0, build: () => { }, paint: (x) => { x.fillStyle = '#3f7a4a'; x.fillRect(-LX / 2, -LZ / 2, LX, LZ); } };
 const MW = 1280, MH = 896, HALF = [CX / 2, CZ / 2];
-const by = Object.fromEntries(ALL.map(d => [d.id, d]));
+const by = Object.fromEntries([...ALL, PARK].map(d => [d.id, d]));
 /* съезды с улиц на объекты: [x0, x1, z0, z1] */
 export const DRIVES = [
   [-40, -30.6, -77.88, -71.68], [30.6, 40, -77.88, -71.68], [-40, -30.6, -58.28, -52.28], [30.6, 40, -58.28, -52.28],
@@ -29,7 +32,7 @@ function groundAt(x, z) {
 }
 export const onStreet = (x, z, m = 0) => Math.abs(z) < SW + m || Math.abs(Math.abs(x) - VX) < SW + m;
 const onDrive = (x, z, m = 0) => DRIVES.some(f => x > f[0] - m && x < f[1] + m && z > f[2] - m && z < f[3] + m);
-export const siteAt = (x, z, m = 0) => ALL.find(d => Math.abs(x - d.o[0]) < HX + m && Math.abs(z - d.o[1]) < HZ + m) || null;
+export const siteAt = (x, z, m = 0) => [...ALL, PARK].find(d => Math.abs(x - d.o[0]) < HX + m && Math.abs(z - d.o[1]) < HZ + m) || null;
 
 /* ---------- кварталы между объектами ---------- */
 const lampRow = (s, L) => { for (const [x, z, y] of L) s.lamp(x - s.o[0], z - s.o[1], y, 7, 2); };
@@ -75,6 +78,7 @@ export class Town {
   constructor(renderer, low) {
     this.r = renderer; setGround((x, z) => groundAt(x, z) + (this.earth ? this.earth.at(x, z) : 0)); this.group = new THREE.Group(); this.sites = {}; this.parts = []; this.solids = []; this.circles = []; this.big = []; this.cars = []; this.lamps = []; this.lampMeshes = []; this.R = low ? 42 : 62;
     for (const d of ALL) { const s = buildSite(d); s.id = d.id; this.sites[d.id] = s; this.parts.push(s); }
+    { const s = buildSite(PARK); s.id = PARK.id; this.sites[PARK.id] = s; } /* только участок: без parts, без снежной сетки */
     for (const b of BLOCKS) { const s = new Site(b.o, b.hx, b.hz); s.id = b.id; b.build(s); this.parts.push(s); }
     const bs = this.parts.flatMap(p => p.big), free = (x, z) => Math.abs(x) < HALF[0] - .6 && Math.abs(z) < HALF[1] - .6 && !onStreet(x, z, 4) && !onDrive(x, z, 1.6) && !siteAt(x, z, .5) && !bs.some(b => { const dx = x - b.x, dz = z - b.z, c = Math.cos(b.yaw), q = Math.sin(b.yaw); return Math.abs(dx * c - dz * q) < b.hx + 2 && Math.abs(dx * q + dz * c) < b.hz + 2; });
     for (const p of this.parts) { if (p.id === 'belt') { p.hx = p.hz = -1; } p.plant(p.id === 'park' || p.id === 'homes' || /^[hv]/.test(p.id) ? (x, z) => free(x, z) : free); if (p.id === 'belt') { p.hx = HALF[0]; p.hz = HALF[1]; } }

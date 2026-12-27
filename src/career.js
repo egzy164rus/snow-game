@@ -4,12 +4,12 @@ import { TS, SITES, part, clock, weather, snowAhead, crewClean, day, cal } from 
 export const summer = w => cal(w.t).season === 'Лето';
 /* земляные заявки: прямоугольник выемки spec (м, рад); оплата по вынутому объёму (dig.js) */
 export const DIG = {
-  pit: { title: 'Яма под трубу', text: 'Нужна яма под трубу: 6 на 1,2 метра, глубина 60 сантиметров.', spec: { x: -10, z: -65.28, ang: 0, L: 6, W: 1.2, depth: .6 }, pay: 3000, mins: 30 },
-  trench: { title: 'Траншея под кабель', text: 'Нужна траншея под кабель: 12 метров, ширина 80 сантиметров, глубина 50.', spec: { x: 12, z: -65.28, ang: Math.PI / 2, L: 12, W: .8, depth: .5 }, pay: 3200, mins: 35 },
-  beds: { title: 'Грядки', text: 'Нужно снять плодородный слой под грядки: 8 на 2,5 метра, глубина 30 сантиметров.', spec: { x: 20, z: -58, ang: 0, L: 8, W: 2.5, depth: .3 }, pay: 3600, mins: 40 },
+  pit: { title: 'Яма под трубу', text: 'Нужна яма под трубу: 6 на 1,2 метра, глубина 60 сантиметров.', spec: { x: -10, z: -65.28, ang: 0, L: 6, W: 1.2, depth: .6 }, park: { x: -8.5, z: 47, ang: 0, L: 6, W: 1.2, depth: .6 }, pay: 3000, mins: 30 },
+  trench: { title: 'Траншея под кабель', text: 'Нужна траншея под кабель: 12 метров, ширина 80 сантиметров, глубина 50.', spec: { x: 12, z: -65.28, ang: Math.PI / 2, L: 12, W: .8, depth: .5 }, park: { x: 16, z: 62, ang: Math.PI / 2, L: 12, W: .8, depth: .5 }, pay: 3200, mins: 35 },
+  beds: { title: 'Грядки', text: 'Нужно снять плодородный слой под грядки: 8 на 2,5 метра, глубина 30 сантиметров.', spec: { x: 20, z: -58, ang: 0, L: 8, W: 2.5, depth: .3 }, park: { x: -16, z: 62, ang: Math.PI / 2, L: 8, W: 2.5, depth: .3 }, pay: 3600, mins: 40 },
 };
 export const DIG_KINDS = ['pit', 'trench', 'beds'];
-const pitJob = (w, c) => { const k = DIG_KINDS[Math.floor(w.t / 24) % 3], D = DIG[k]; return { id: nid_(), site: 'yard', kind: k, title: D.title, text: D.text, goal: 1, pay: D.pay, mins: D.mins, hrs: D.mins / 60 * TS, best: 'backhoe', born: w.t, risk: 0, spec: { ...D.spec } }; };
+const pitJob = (w, c) => { const d = Math.floor(w.t / 24), k = DIG_KINDS[d % 3], D = DIG[k], park = d % 2 === 1; return { id: nid_(), site: park ? 'park' : 'yard', kind: k, title: D.title, text: D.text, goal: 1, pay: D.pay, mins: D.mins, hrs: D.mins / 60 * TS, best: 'backhoe', born: w.t, risk: 0, spec: { ...(park ? D.park : D.spec) } }; };
 let nidP = 5000; const nid_ = () => nidP++;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const rub = v => Math.round(v).toLocaleString('ru-RU') + ' ₽';
@@ -55,7 +55,7 @@ export function makeContract(w, c, a, kind) {
 }
 /* выбрать следующее задание с учётом отказов и отсрочек */
 export function nextJob(w, c, levels, skip = null) {
-  if (summer(w)) return c.snooze.yard > w.t || skip === 'yard' ? null : pitJob(w, c);
+  if (summer(w)) { const J = pitJob(w, c); return c.snooze[J.site] > w.t || skip === J.site ? null : J; }
   const as = assess(w, c, levels).filter(a => a.need && a.id !== skip && !(c.snooze[a.id] > w.t) && !c.crews.some(q => q.site === a.id)); if (!as.length) return null;
   const a = as[0]; if (c.tender && c.rep >= 65 && a.dirty > .5) { c.tender = 0; return makeContract(w, c, a, 'tender'); } return makeContract(w, c, a);
 }
@@ -70,7 +70,7 @@ export function settle(c, w, r) { // r: {job, ok, pct, late, haul, fines, hits, 
   const J = r.job, base = !J ? 0 : r.ok ? J.pay : Math.round(J.pay * .5 * clamp(r.part, 0, 1)), haul = Math.round(r.haul * HAUL), bonus = J && r.ok && r.fast > 0 ? Math.round(J.pay * .3 * r.fast) : 0, late = J && r.late ? Math.round(J.pay * .25) : 0, fines = c.ins ? Math.round(r.fines * .35) : r.fines;
   const total = base + haul + bonus - late - fines; if (base + haul + bonus) pay(c, base + haul + bonus, J ? J.title : 'Вывоз снега', 'job'); if (late + fines) pay(c, -(late + fines), 'Штрафы и опоздание', 'fine');
   c.stat.tons += r.haul; c.stat.fines += fines; c.stat.hits += r.hits; if (J) { c.stat.jobs += r.ok ? 1 : 0; c.stat.late += r.late ? 1 : 0; c.rep = clamp(c.rep + (r.ok ? (r.late ? 1 : 4) : -6) - Math.min(4, r.hits), 0, 100); c.xp += r.ok ? 1 : 0; } const stars = J ? (r.ok ? 1 : 0) + (r.ok && !r.late ? 1 : 0) + (r.ok && !r.hits ? 1 : 0) : 0;
-  if (J && r.ok) { const b = c.stat.best[J.site] || {}; c.stat.best[J.site] = { stars: Math.max(stars, b.stars || 0) }; if (c.xp % 4 === 0) c.tender = 1; } if (J) w.sites[J.site].cmpl = r.ok ? 0 : w.sites[J.site].cmpl; c.cur = null; return { base, haul, bonus, late, fines, total, stars };
+  if (J && r.ok) { const b = c.stat.best[J.site] || {}; c.stat.best[J.site] = { stars: Math.max(stars, b.stars || 0) }; if (c.xp % 4 === 0) c.tender = 1; } if (J && w.sites[J.site]) w.sites[J.site].cmpl = r.ok ? 0 : w.sites[J.site].cmpl; c.cur = null; return { base, haul, bonus, late, fines, total, stars };
 }
 
 export const WASH = 600;
