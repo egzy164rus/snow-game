@@ -27,12 +27,12 @@ let depot = null, dmg = [], town = null;
 const Q = new URLSearchParams(location.search), TEST = Q.has('test');
 const canvas = document.getElementById('c'); let renderer;
 function fail(t) { const d = document.getElementById('fail'); d.textContent = t; d.style.display = 'grid'; }
-try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch (e) { fail('Браузер не дал создать контекст WebGL 2. Включите аппаратное ускорение и перезагрузите страницу.'); throw e; }
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); try { localStorage.setItem('snow-game-q', { high: 'mid', mid: 'low', low: 'lite', lite: 'lite' }[qual]); } catch { /* нет доступа */ } location.reload(); }, false); } catch (e) { fail('Браузер не дал создать контекст WebGL 2. Включите аппаратное ускорение и перезагрузите страницу.'); throw e; }
 if (!renderer.extensions.get('EXT_color_buffer_float')) { fail('Видеокарта не поддерживает рендер во float-текстуры (EXT_color_buffer_float), без них снег не рассчитать.'); throw new Error('no float rt'); }
 renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
 
 const QUAL = { lite: { sim: 768, seg: 384, dpr: .8, shadow: 1024, msaa: 0, name: 'Лёгкий' }, low: { sim: 1024, seg: 512, dpr: 1, shadow: 2048, msaa: 2, name: 'Экономно' }, mid: { sim: 1536, seg: 768, dpr: 1.25, shadow: 3072, msaa: 4, name: 'Высоко' }, high: { sim: 2048, seg: 1024, dpr: 1.75, shadow: 4096, msaa: 4, name: 'Ультра' } };
-const coarse = matchMedia('(pointer:coarse)').matches; let qual = QUAL[Q.get('q')] ? Q.get('q') : (coarse ? 'low' : 'mid'), scale = 1; const q0 = QUAL[qual];
+const coarse = matchMedia('(pointer:coarse)').matches; let qual = QUAL[Q.get('q')] ? Q.get('q') : (QUAL[localStorage.getItem('snow-game-q')] && !Q.has('q') ? localStorage.getItem('snow-game-q') : (coarse ? 'low' : 'mid')), scale = 1; const q0 = QUAL[qual];
 G.uNoise.value = makeNoiseTexture();
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(46, 1, .2, 500); const sky = skyMesh(); scene.add(sky);
 /* ---------- сохранение: карьера и мир в localStorage, сам снег в IndexedDB ---------- */
@@ -287,5 +287,5 @@ const disp = new Dispatcher(api), ui = buildUI(api); window.__g = api; resize();
 let last = null, acc = 0, cnt = 0, warm = 0, uiT = 0;
 function loop(now) {
   requestAnimationFrame(loop); const raw = last === null ? 1 / 60 : Math.max(0, (now - last) / 1000); last = now; if (st.mode === 'pause' || !ov.hidden) return; const dt = clamp(raw, 1 / 1000, 1 / 20); step(dt); draw(); uiT += raw; if (uiT > .15) { ui.hud(); uiT = 0; }
-  if (raw < .5) { acc += raw; cnt++; } warm += raw; if (acc > 2.5) { const fps = cnt / acc; acc = cnt = 0; if (warm > 5) { if (fps < 40 && scale > .62 && !Q.has('dpr')) { scale *= .85; resize(); } else if (fps < 26 && qual !== 'lite' && !st.userQ) { setQual({ high: 'mid', mid: 'low', low: 'lite' }[qual]); warm = 0; } } ui.fps(fps); }
+  if (raw < .5) { acc += raw; cnt++; } warm += raw; if (acc > 2.5) { const fps = cnt / acc; acc = cnt = 0; if (warm > 5) { if (fps < 40 && scale > .62 && !Q.has('dpr') && !st.userQ) { scale *= .85; resize(); } else if (fps < 26 && qual !== 'lite' && !st.userQ) { setQual({ high: 'mid', mid: 'low', low: 'lite' }[qual]); warm = 0; } } ui.fps(fps); }
 }
