@@ -20,7 +20,7 @@ import { Sound } from './audio.js';
 import { buildUI } from './ui.js';
 import { Controls } from './controls.js';
 import { Dispatcher, TO } from './dispatcher.js';
-import { TS, newWorld, advance, weather, since, NB, BH, crewClean, unpackSnow, snowPut, snowGet, snowClear, clock, WX } from './world.js';
+import { TS, newWorld, advance, weather, since, NB, BH, crewClean, unpackSnow, snowPut, snowGet, snowClear, clock, WX, extend, cal } from './world.js';
 import { nextJob, ECON, UPG, newCareer, mach, pay, note, daily, assess, crewsWork, settle, rub, fuelPrice, fixPrice, reagCap, crewCap, REAG, STAFF, HAUL, WASH, SELF, TRL } from './career.js';
 
 let depot = null, dmg = [], town = null;
@@ -36,11 +36,11 @@ const coarse = matchMedia('(pointer:coarse)').matches; let qual = QUAL[Q.get('q'
 G.uNoise.value = makeNoiseTexture();
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(46, 1, .2, 500); const sky = skyMesh(); scene.add(sky);
 /* ---------- сохранение: карьера и мир в localStorage, сам снег в IndexedDB ---------- */
-const SKEY = 'snow-game-2'; let w, c; { let d = null; try { d = JSON.parse(localStorage.getItem(SKEY)); } catch { /* нет доступа */ } if (d?.w?.v === 2) { w = d.w; c = { ...newCareer(), ...d.c }; c.stat = { ...newCareer().stat, ...d.c.stat }; } else { w = newWorld(ALL); c = newCareer(); try { const o = JSON.parse(localStorage.getItem('snow-game') || '{}'); if (o.money > 0) c.money += Math.min(o.money, 200000); } catch { /* старого сохранения нет */ } } }
+const SKEY = 'snow-game-2'; let w, c, FRESH = false; { let d = null; try { d = JSON.parse(localStorage.getItem(SKEY)); } catch { /* нет доступа */ } if (d?.w?.v === 2) { w = d.w; c = { ...newCareer(), ...d.c }; c.stat = { ...newCareer().stat, ...d.c.stat }; } else { FRESH = !TEST; w = newWorld(ALL); c = newCareer(); try { const o = JSON.parse(localStorage.getItem('snow-game') || '{}'); if (o.money > 0) c.money += Math.min(o.money, 200000); } catch { /* старого сохранения нет */ } } }
 w.sites.base ||= { h: BASE.snow, hc: BASE.snow, dirty: 1, ice: 0, since: 0, cmpl: 0, last: null }; w.crew ||= []; w.brk ||= {};
 const idle = {}; // чужие машины на объекте, пока их не взяли в аренду
 const TOW = 1500;
-const persist = () => { for (const t in machines) if (c.own[t]) { const m = machines[t]; c.own[t].at = [+m.x.toFixed(2), +m.z.toFixed(2), +m.yaw.toFixed(3)]; } if (trl) c.trl = trl.rec(); try { localStorage.setItem(SKEY, JSON.stringify({ w, c })); } catch { /* приватный режим */ } };
+let SAVE_OFF = false; const persist = () => { if (SAVE_OFF) return; for (const t in machines) if (c.own[t]) { const m = machines[t]; c.own[t].at = [+m.x.toFixed(2), +m.z.toFixed(2), +m.yaw.toFixed(3)]; } if (trl) c.trl = trl.rec(); try { localStorage.setItem(SKEY, JSON.stringify({ w, c })); } catch { /* приватный режим */ } };
 
 /* ---------- свет ---------- */
 const sunL = new THREE.DirectionalLight(0xffffff, 1); sunL.castShadow = true; sunL.shadow.mapSize.set(q0.shadow, q0.shadow); { const c = sunL.shadow.camera; c.left = -37; c.right = 37; c.top = 25; c.bottom = -25; c.near = 1; c.far = 190; } sunL.shadow.bias = -.0008; sunL.shadow.normalBias = .05; sunL.shadow.radius = 1.8; scene.add(sunL, sunL.target);
@@ -106,9 +106,22 @@ async function saveBand(j) { age(j); sim.down(); sim.dirty.delete(j); const t = 
 /* весь изменившийся снег — в хранилище */
 function saveSite() { c.dig = digger.soil; persist(); if (saving) return saving; return saving = (async () => { sim.down(); for (const j of [...sim.dirty]) await saveBand(j); if (town.earth.changed) { const z = typeof CompressionStream !== 'undefined'; await snowPut('earth', { t: 0, z, b: await zip(town.earth.pack()) }); town.earth.changed = false; } })().catch(() => { }).finally(() => { saving = null; }); }
 /* ---------- город собирается один раз, дальше экранов загрузки нет ---------- */
+/* шаг загрузки: полоса и подпись на экране загрузки */
+const loadStep = (p, t) => { const L = document.getElementById('load'); if (!L) return; L.querySelector('.lb i').style.width = Math.round(p * 100) + '%'; L.querySelector('.ls').textContent = t; };
+/* новая игра: сезон задаёт дату, погоду и состояние снега на старте; потом перезапуск с сохранением */
+const SEASON = { winter: { m: 0, k: 'snow' }, spring: { m: 2, k: 'cloud' }, summer: { m: 5, k: 'clear' }, autumn: { m: 8, k: 'cloud' } };
+function startSeason(s) {
+  const S = SEASON[s] || SEASON.winter, T = S.m * 72 + 6.5, W = newWorld(ALL); W.t = T; W.base = cal(T).mean;
+  W.seg = [{ k: S.k, t0: T - .5, t1: T + 2, wind: 2, T: cal(T).mean }]; extend(W);
+  if (s !== 'winter') for (const id in W.sites) { W.sites[id].h = 0; W.sites[id].hc = 0; W.sites[id].dirty = 0; }
+  /* сохраняем сезон последним: старая страница могла дописать своё сохранение, пока чистился снег */
+  SAVE_OFF = true; snowClear().catch(() => { }).finally(() => { try { localStorage.setItem(SKEY, JSON.stringify({ w: W, c: newCareer() })); } catch { /* приватный режим */ } location.reload(); });
+}
+document.querySelectorAll('#start [data-s]').forEach(b => b.onclick = () => startSeason(b.dataset.s));
+if (FRESH) document.getElementById('start').hidden = false;
 async function boot(id) {
-  ov.hidden = false; if (!TEST) await new Promise(r => setTimeout(r, 40)); ROOF.value.forEach((v, i) => { const q = BASE.roofs[i]; v.set(q[0] + BASE.o[0], q[1] + BASE.o[1], q[2] + BASE.o[0], q[3] + BASE.o[1]); });
-  town = new Town(renderer, qual === 'lite' || qual === 'low'); scene.add(town.group); sim.p.accel = TS * st.spd; weatherIn(99); G.uCloud.value = skyW; daylight(w.t % 24); sim.setTown(town); for (const m of M2) { m.uniforms.uAlb.value = town.alb; m.uniforms.uMask.value = town.mask; } await loadSnow();
+  ov.hidden = false; loadStep(.1, 'Строю город'); if (!TEST) await new Promise(r => setTimeout(r, 40)); ROOF.value.forEach((v, i) => { const q = BASE.roofs[i]; v.set(q[0] + BASE.o[0], q[1] + BASE.o[1], q[2] + BASE.o[0], q[3] + BASE.o[1]); });
+  loadStep(.35, 'Расчищаю дороги'); town = new Town(renderer, qual === 'lite' || qual === 'low'); scene.add(town.group); sim.p.accel = TS * st.spd; weatherIn(99); G.uCloud.value = skyW; daylight(w.t % 24); sim.setTown(town); for (const m of M2) { m.uniforms.uAlb.value = town.alb; m.uniforms.uMask.value = town.mask; } loadStep(.6, 'Загружаю снег'); await loadSnow(); loadStep(.9, 'Выгоняю технику');
   dmg = town.parts.filter(p => p.breaks.length).map(p => new Damage(ctx, p, w.brk[p.id] ||= {}, () => w.t, () => { wallQ = true; })); depot = new Depot(ctx, town.sites.base, { get c() { return c; }, get disp() { return disp; }, persist }); def = SITE[id] || SITE.yard; site = town.sites[def.id]; truck = new Truck(def, ctx); city = new Streets(ctx, SITE, town, qual, (...a) => disp.say(...a)); hero = machine(Object.keys(c.own)[0]); trl = new Trailer(ctx, c.trl ||= { x: BASE.o[0] + 10.6, z: BASE.o[1] + 10.4, yaw: Math.PI }); rope = new Rope(ctx); resc = new Rescue(ctx, city, town); if (c.trl.on && c.own[c.trl.on] && canTow(machine(c.trl.on)) && trl.gap(machine(c.trl.on)).d < 1.5) trl.hook(machine(c.trl.on)); board(); applyLight(10); await look(def.id); dress(true); for (const d of LEVELS) await stat(d);
 }
 let wallQ = false, wantT = false;

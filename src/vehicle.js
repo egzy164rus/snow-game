@@ -60,7 +60,7 @@ export class Machine {
     this.isDown = !this.isDown; k.snd.hyd();
   }
   toggleB() { const S = this.s, k = this.ctx; if (S.bucket) { const h = this.hoe; if (h.on) { if (h.load > .01) { h.dep = h.load; h.ph = 3; h.t = 0; } return; } if (this.load < .01) { k.toast('Ковш пуст. Опустите его и въезжайте в снег.'); return; } if (this.lift < .55 && this.liftT < .55) this.liftT = 1; this.dump = 1.5; this.dep = this.load; k.snd.hyd(); } if (S.spread) { if (!this.reag && k.reag() <= 0) { k.toast('Реагент кончился. Закажите его у диспетчера.'); return; } this.reag = !this.reag; k.snd.hyd(); } }
-  toggleC() { if (!this.s.bucket) return; const h = this.hoe; if (!h.on && this.tow) { this.ctx.toast('Сзади прицеп. Отцепите его, чтобы работать стрелой.'); return; } h.on = !h.on; h.ph = 0; if (h.on) { this.v = 0; h.yo = 0; } this.ctx.snd.hyd(); }
+  toggleC() { if (!this.s.bucket) return; const h = this.hoe; if (!h.on && this.tow) { this.ctx.toast('Сзади прицеп. Отцепите его, чтобы работать стрелой.'); return; } h.on = !h.on; h.ph = 0; if (h.on) { this.v = 0; h.yo = 0; h.arm = 0; } else this.ctx.toast('Стрела в походном положении, блокировка включена.'); this.ctx.snd.hyd(); }
 
   update(dt, inp, active) {
     const S = this.s, sim = this.ctx.sim, fx = this.ctx.fx, T = sim.p.temp; for (const p of this.prox) p.visible = active;
@@ -132,7 +132,10 @@ export class Machine {
     }
   }
   hoeUpdate(dt, inp, active) {
-    const h = this.hoe, sim = this.ctx.sim, fx = this.ctx.fx, k = (r) => 1 - Math.exp(-dt * r); h.leg = lerp(h.leg || 0, h.on ? 1 : 0, k(4)); this.cH.visible = false; if (!h.on) { /* походное положение: стрела высоко и назад, рукоять сложена, ковш подвёрнут */ h.sw = lerp(h.sw, 0, k(2.5)); h.r = lerp(h.r, 1.6, k(2.5)); h.y = lerp(h.y, 3.0, k(2.5)); h.curl = lerp(h.curl, 1, k(3)); return; }
+    const h = this.hoe, sim = this.ctx.sim, fx = this.ctx.fx, k = (r) => 1 - Math.exp(-dt * r); h.leg = lerp(h.leg || 0, h.on ? 1 : 0, k(4)); this.cH.visible = false; if (!h.on) { /* походное положение: стрела высоко и назад, рукоять сложена, ковш подвёрнут, блокировка включена */ h.sw = lerp(h.sw, 0, k(2.5)); h.r = lerp(h.r, 1.6, k(2.5)); h.y = lerp(h.y, 3.0, k(2.5)); h.curl = lerp(h.curl, 1, k(3)); h.arm = 0; h.lock = true; return; }
+    /* переход в рабочий режим: 0–0.8 с опоры выдвигаются, 0.8–1.6 с ось разгружается, 1.6 с блокировка снята */
+    const was = h.arm ?? 2; h.arm = Math.min(2, was + dt); if (was < .02 && h.arm >= .02) this.ctx.toast('Выдвигаю опоры.'); if (was < 1.6 && h.arm >= 1.6) { h.lock = false; this.ctx.toast('Опоры на грунте, ось разгружена, стрела разблокирована.'); }
+    active = active && h.arm >= 1.6;
     if (h.ph === 0 || h.ph === 3) { const pr = inp.lp || 0, lx = inp.lx || 0, ly = inp.ly || 0; /* рычаг: пара 0 — поворот (x) и стрела (y), пара 1 — рукоять (y) и ковш (x) */ h.swv = lerp(h.swv, active ? clamp(inp.x + (inp.hs || 0) + (pr === 0 ? lx : 0), -1, 1) : 0, k(6)); h.rv = lerp(h.rv, active ? clamp(inp.y + (inp.hr || 0) + (pr === 1 ? ly : 0), -1, 1) * 1.7 : 0, k(6)); if (active) { h.yo = clamp((h.yo || 0) + ((inp.hy || 0) + (pr === 0 ? ly : 0) + (inp.bl || 0)) * dt * .9, -.9, .9); if (pr === 1) h.curl = clamp(h.curl + lx * dt * 1.2, -1, 1); } h.sw = clamp(h.sw + h.swv * dt, -1.5, 1.5); h.r = clamp(h.r + h.rv * dt, 1.7, 3.85); }
     h.t += dt; const a = this.yaw + Math.PI - h.sw, bx = this.loc(0, -1.95), tip = (r) => [bx[0] + Math.sin(a) * r, bx[1] + Math.cos(a) * r];
     if (h.ph === 0) { h.y = lerp(h.y, (h.load > .02 ? 2.5 : 1.8) + (h.yo || 0), k(3)); h.curl = lerp(h.curl, h.load > .02 ? 1 : .2, k(4)); }
