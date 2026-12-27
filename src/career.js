@@ -2,7 +2,14 @@
 import { TS, SITES, part, clock, weather, snowAhead, crewClean, day, cal } from './world.js';
 /* летом снега нет: единственная заявка — яма под трубу во дворе (слой земли, dig.js) */
 export const summer = w => cal(w.t).season === 'Лето';
-const pitJob = (w, c) => ({ id: nid_(), site: 'yard', kind: 'pit', title: 'Яма под трубу', goal: 1, pay: 3000, mins: 30, hrs: 30 / 60 * TS, best: 'backhoe', born: w.t, risk: 0 });
+/* земляные заявки: прямоугольник выемки spec (м, рад); оплата по вынутому объёму (dig.js) */
+export const DIG = {
+  pit: { title: 'Яма под трубу', text: 'Нужна яма под трубу: 6 на 1,2 метра, глубина 60 сантиметров.', spec: { x: -10, z: -65.28, ang: 0, L: 6, W: 1.2, depth: .6 }, pay: 3000, mins: 30 },
+  trench: { title: 'Траншея под кабель', text: 'Нужна траншея под кабель: 12 метров, ширина 80 сантиметров, глубина 50.', spec: { x: 12, z: -65.28, ang: Math.PI / 2, L: 12, W: .8, depth: .5 }, pay: 3200, mins: 35 },
+  beds: { title: 'Грядки', text: 'Нужно снять плодородный слой под грядки: 8 на 2,5 метра, глубина 30 сантиметров.', spec: { x: 20, z: -58, ang: 0, L: 8, W: 2.5, depth: .3 }, pay: 3600, mins: 40 },
+};
+export const DIG_KINDS = ['pit', 'trench', 'beds'];
+const pitJob = (w, c) => { const k = DIG_KINDS[Math.floor(w.t / 24) % 3], D = DIG[k]; return { id: nid_(), site: 'yard', kind: k, title: D.title, text: D.text, goal: 1, pay: D.pay, mins: D.mins, hrs: D.mins / 60 * TS, best: 'backhoe', born: w.t, risk: 0, spec: { ...D.spec } }; };
 let nidP = 5000; const nid_ = () => nidP++;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const rub = v => Math.round(v).toLocaleString('ru-RU') + ' ₽';

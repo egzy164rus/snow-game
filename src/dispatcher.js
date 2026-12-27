@@ -1,7 +1,7 @@
 /* Диспетчер: следит за городом, сам решает, что сказать и что предложить, понимает просьбы по-русски.
    Решения принимает оценка обстановки (career.assess), а не готовый сценарий; нейросети здесь нет. */
 import { clock, forecast, weather, snowAhead, part, WX, SITES, day } from './world.js';
-import { summer, assess, nextJob, advise, rub, ECON, mach, FUEL, REAG, fixPrice, note, reagCap, crewCap, fuelPrice } from './career.js';
+import { summer, DIG_KINDS, assess, nextJob, advise, rub, ECON, mach, FUEL, REAG, fixPrice, note, reagCap, crewCap, fuelPrice } from './career.js';
 const sm = n => pl(n, 'сантиметр', 'сантиметра', 'сантиметров');
 const pick = a => a[Math.floor(Math.random() * a.length)], cm = h => Math.round(h * 100), pl = (n, a, b, c) => { const d = n % 10, h = n % 100; return d === 1 && h !== 11 ? a : d >= 2 && d <= 4 && (h < 10 || h >= 20) ? b : c; };
 const WHERE = { yard: 'во дворе', road: 'на улице', rink: 'на катке', pitch: 'на стадионе', base: 'на базе' }, TO = { yard: 'во двор', road: 'на улицу', rink: 'на каток', pitch: 'на стадион', base: 'на базу' };
@@ -22,7 +22,7 @@ export class Dispatcher {
   state(a) { const p = []; if (a.dirty > .12) p.push(`снега ${cm(a.h)} ${sm(cm(a.h))}`); if (a.icy) p.push('гололёд'); if (a.cmpl >= 2) p.push(`жалуются ${a.who}, ${a.cmpl} ${pl(a.cmpl, 'обращение', 'обращения', 'обращений')}`); return p.join(', ') || 'чисто'; }
   ask(skip) {
     const { w, c, levels } = this.api, J = nextJob(w, c, levels, skip); this.offer = J; if (!J) { const s = snowAhead(w, 8); this.say(summer(w) ? 'Летом снега нет. Новых заявок пока нет, загляните позже.' : s > 1 ? `Сейчас убирать нечего, но ожидается ещё около ${Math.round(s)} см снега. Подождите или обслужите технику.` : 'Все объекты чистые. Проверьте технику и ждите снегопада.'); return null; }
-    if (J.kind === 'pit') { const s = `Летом снега нет, зато есть работа во дворе. Нужна яма под трубу: 6 на 1,2 метра, глубина 60 сантиметров. Советую экскаватор-погрузчик, он у вас есть. Оплата ${this.sum(J.pay)}.`; this.say(s); this.api.offer(J); return J; }
+    if (DIG_KINDS.includes(J.kind)) { const s = `Летом снега нет, зато есть работа во дворе. ${J.text} Советую экскаватор-погрузчик, он у вас есть. Оплата ${this.sum(J.pay)}.`; this.say(s); this.api.offer(J); return J; }
     const a = assess(w, c, levels).find(x => x.id === J.site), m = ECON[J.best], own = c.own[J.best], x = weather(w); const N = J.best === 'plow' ? 'плужную машину' : this.api.SPEC[J.best].name.toLowerCase();
     let s = J.kind === 'urgent' ? `Срочный вызов ${TO[J.site]}! ` : J.kind === 'tender' ? `Мы выиграли тендер ${WHERE[J.site]}. Требования строже, оплата почти вдвое выше. ` : `Есть работа ${WHERE[J.site]}. `; s += `${this.cap(a.why)}: ${this.state(a)}. `;
     s += J.kind === 'ice' ? 'Нужно растопить лёд реагентом с плужной машины. ' : J.kind === 'haul' ? `Нужно загрузить в самосвал ${J.goal} тонн. ` : `Нужно очистить ${Math.round(J.goal * 100)} процентов. `; s += `Советую ${N}${own ? '' : `, ${J.best === 'plow' ? 'её' : 'его'} можно взять в аренду`}. Оплата ${this.sum(J.pay)}.`; if (own && own.fuel < m.tank * .3) s += ' Перед выездом заправьтесь.'; if (own && own.dmg > 50) s += ' Машина побита, сначала почините.'; if (a.wait && J.kind === 'clear') s += ` Снег ещё идёт, до ${clock(x.end)} может засыпать снова.`; this.say(s); this.api.offer(J); return J;
