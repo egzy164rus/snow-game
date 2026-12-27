@@ -1,5 +1,9 @@
 /* Карьера и деньги: техника, топливо, износ, база, кредит, бригады, контракты */
-import { TS, SITES, part, clock, weather, snowAhead, crewClean, day } from './world.js';
+import { TS, SITES, part, clock, weather, snowAhead, crewClean, day, cal } from './world.js';
+/* летом снега нет: единственная заявка — яма под трубу во дворе (слой земли, dig.js) */
+export const summer = w => cal(w.t).season === 'Лето';
+const pitJob = (w, c) => ({ id: nid_(), site: 'yard', kind: 'pit', title: 'Яма под трубу', goal: 1, pay: 3000, mins: 30, hrs: 30 / 60 * TS, best: 'backhoe', born: w.t, risk: 0 });
+let nidP = 5000; const nid_ = () => nidP++;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const rub = v => Math.round(v).toLocaleString('ru-RU') + ' ₽';
 /* tank л, burn л/ч под нагрузкой, price ₽, rent ₽ за выезд, kW — мощность; prod м²/ч */
@@ -44,6 +48,7 @@ export function makeContract(w, c, a, kind) {
 }
 /* выбрать следующее задание с учётом отказов и отсрочек */
 export function nextJob(w, c, levels, skip = null) {
+  if (summer(w)) return c.snooze.yard > w.t || skip === 'yard' ? null : pitJob(w, c);
   const as = assess(w, c, levels).filter(a => a.need && a.id !== skip && !(c.snooze[a.id] > w.t) && !c.crews.some(q => q.site === a.id)); if (!as.length) return null;
   const a = as[0]; if (c.tender && c.rep >= 65 && a.dirty > .5) { c.tender = 0; return makeContract(w, c, a, 'tender'); } return makeContract(w, c, a);
 }
