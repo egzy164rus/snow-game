@@ -174,7 +174,7 @@ void main(){
   }
   /* --- таяние / замерзание --- */
   if(uTemp>0.&&s.x>1e-4){
-    float melt=min(uTemp*5.2e-8*uDtS*(1.+1.5*(1.-ex0)),s.y*.5), rho=s.y/s.x;
+    float melt=min(uTemp*2.6e-6*uDtS*(1.+1.5*(1.-ex0)),s.y*.5), rho=s.y/s.x;
     s.y-=melt; s.x=s.y/rho; s.w=min(1.,s.w+melt*60.+uTemp*uDtS*2e-6);
     if(s.x<.004&&uRain<=0.){ float k=exp(-uDtS/7000.); s.x*=k; s.y*=k; }
   }else if(s.w>.001&&!iced(WP(p))){ /* мокрое схватывается: каша превращается в лёд */

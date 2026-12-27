@@ -111,7 +111,7 @@ const loadStep = (p, t) => { const L = document.getElementById('load'); if (!L) 
 /* новая игра: сезон задаёт дату, погоду и состояние снега на старте; потом перезапуск с сохранением */
 const SEASON = { winter: { m: 0, k: 'snow' }, spring: { m: 2, k: 'cloud' }, summer: { m: 5, k: 'clear' }, autumn: { m: 8, k: 'cloud' } };
 function startSeason(s) {
-  const S = SEASON[s] || SEASON.winter, T = S.m * 72 + 6.5, W = newWorld(ALL); W.t = T; W.base = cal(T).mean;
+  const S = SEASON[s] || SEASON.winter, T = S.m * 72 + (s === 'winter' ? 6.5 : 10), W = newWorld(ALL); W.t = T; W.base = cal(T).mean;
   W.seg = [{ k: S.k, t0: T - .5, t1: T + 2, wind: 2, T: cal(T).mean }]; extend(W);
   if (s !== 'winter') for (const id in W.sites) { W.sites[id].h = 0; W.sites[id].hc = 0; W.sites[id].dirty = 0; }
   /* сохраняем сезон последним: старая страница могла дописать своё сохранение, пока чистился снег */
