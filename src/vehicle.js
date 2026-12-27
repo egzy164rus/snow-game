@@ -132,7 +132,7 @@ export class Machine {
     }
   }
   hoeUpdate(dt, inp, active) {
-    const h = this.hoe, sim = this.ctx.sim, fx = this.ctx.fx, k = (r) => 1 - Math.exp(-dt * r); h.leg = lerp(h.leg || 0, h.on ? 1 : 0, k(4)); this.cH.visible = false; if (!h.on) { h.sw = lerp(h.sw, 0, k(2.5)); h.r = lerp(h.r, 1.5, k(2.5)); h.y = lerp(h.y, 2.5, k(2.5)); h.curl = lerp(h.curl, 1, k(3)); return; }
+    const h = this.hoe, sim = this.ctx.sim, fx = this.ctx.fx, k = (r) => 1 - Math.exp(-dt * r); h.leg = lerp(h.leg || 0, h.on ? 1 : 0, k(4)); this.cH.visible = false; if (!h.on) { /* походное положение: стрела высоко и назад, рукоять сложена, ковш подвёрнут */ h.sw = lerp(h.sw, 0, k(2.5)); h.r = lerp(h.r, 1.6, k(2.5)); h.y = lerp(h.y, 3.0, k(2.5)); h.curl = lerp(h.curl, 1, k(3)); return; }
     if (h.ph === 0 || h.ph === 3) { const pr = inp.lp || 0, lx = inp.lx || 0, ly = inp.ly || 0; /* рычаг: пара 0 — поворот (x) и стрела (y), пара 1 — рукоять (y) и ковш (x) */ h.swv = lerp(h.swv, active ? clamp(inp.x + (inp.hs || 0) + (pr === 0 ? lx : 0), -1, 1) : 0, k(6)); h.rv = lerp(h.rv, active ? clamp(inp.y + (inp.hr || 0) + (pr === 1 ? ly : 0), -1, 1) * 1.7 : 0, k(6)); if (active) { h.yo = clamp((h.yo || 0) + ((inp.hy || 0) + (pr === 0 ? ly : 0) + (inp.bl || 0)) * dt * .9, -.9, .9); if (pr === 1) h.curl = clamp(h.curl + lx * dt * 1.2, -1, 1); } h.sw = clamp(h.sw + h.swv * dt, -1.5, 1.5); h.r = clamp(h.r + h.rv * dt, 1.7, 3.85); }
     h.t += dt; const a = this.yaw + Math.PI - h.sw, bx = this.loc(0, -1.95), tip = (r) => [bx[0] + Math.sin(a) * r, bx[1] + Math.cos(a) * r];
     if (h.ph === 0) { h.y = lerp(h.y, (h.load > .02 ? 2.5 : 1.8) + (h.yo || 0), k(3)); h.curl = lerp(h.curl, h.load > .02 ? 1 : .2, k(4)); }
