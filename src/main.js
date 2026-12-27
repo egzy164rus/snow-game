@@ -119,6 +119,9 @@ function startSeason(s) {
 }
 document.querySelectorAll('#start [data-s]').forEach(b => b.onclick = () => startSeason(b.dataset.s));
 if (FRESH) document.getElementById('start').hidden = false;
+/* новая игра из настроек: спрашиваем подтверждение, затем показываем выбор сезона */
+document.addEventListener('click', e => { if (e.target.closest?.('#ngame') && confirm('Начать новую игру? Текущий прогресс и снег будут удалены.')) document.getElementById('start').hidden = false; });
+document.getElementById('scancel').onclick = () => { document.getElementById('start').hidden = true; };
 async function boot(id) {
   ov.hidden = false; loadStep(.1, 'Строю город'); if (!TEST) await new Promise(r => setTimeout(r, 40)); ROOF.value.forEach((v, i) => { const q = BASE.roofs[i]; v.set(q[0] + BASE.o[0], q[1] + BASE.o[1], q[2] + BASE.o[0], q[3] + BASE.o[1]); });
   loadStep(.35, 'Расчищаю дороги'); town = new Town(renderer, qual === 'lite' || qual === 'low'); scene.add(town.group); sim.p.accel = TS * st.spd; weatherIn(99); G.uCloud.value = skyW; daylight(w.t % 24); sim.setTown(town); for (const m of M2) { m.uniforms.uAlb.value = town.alb; m.uniforms.uMask.value = town.mask; } loadStep(.6, 'Загружаю снег'); await loadSnow(); loadStep(.9, 'Выгоняю технику');
