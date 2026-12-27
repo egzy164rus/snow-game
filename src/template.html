@@ -92,6 +92,7 @@ body.mapmin #mapT .ic{width:18px;height:18px}
 
 #top .tchips{margin-top:6px;display:flex;flex-wrap:wrap;gap:5px}
 #top #chips{display:flex!important;flex-wrap:wrap;gap:5px;margin:0}
+.touch #wheel{left:calc(var(--sl) - 2px);bottom:calc(var(--sb) - 4px);width:calc(136px*var(--ks)*var(--ws));height:calc(136px*var(--ks)*var(--ws));border-radius:50%}
 </style></head><body data-mode="menu">
 <canvas id="c"></canvas><div id="load"><div class="lw"><b class="lh">Снегоуборка</b><div class="lb"><i></i></div><div class="ls">Насыпаю снег…</div><p class="lt">Совет: перед выездом поднимите ковш, чтобы не рвать снег.</p></div></div><div id="start" hidden><div class="sw"><h2>Снегоуборка</h2><p>С какого времени года начнём?</p><div class="sc"><button type="button" data-s="winter"><b>Зима</b><span>−6 °C, снег, полная загрузка работы</span></button><button type="button" data-s="spring"><b>Весна</b><span>Оттепель, талый снег, дожди</span></button><button type="button" data-s="summer"><b>Лето</b><span>Без снега, тепло, работа на дорогах</span></button><button type="button" data-s="autumn"><b>Осень</b><span>Листопад, первые заморозки</span></button></div><button type="button" id="scancel" class="kb" style="margin-top:12px;min-height:44px;width:100%">Отмена</button></div></div><div id="fail" role="alert"></div><div id="turn">Поверните телефон горизонтально</div>
 <main id="menu" hidden><div id="mtop"><h1>Снегоуборка</h1><span id="mclock" class="num"></span><span id="mwx"></span><span id="mrep" class="mut"></span><span id="money" class="num"></span></div>
