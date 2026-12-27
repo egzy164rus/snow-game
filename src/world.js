@@ -51,7 +51,8 @@ export function newWorld(levels, R = Math.random) {
 /* сколько часов погоды помним: полосы снега города, которые давно не читались, догоняют её по этой истории */
 export const HIST = 170;
 /* сезон решает, какая погода возможна: снег и мороз только в холод, дождь только в тепло, оттепель не летом */
-const fits = (k, base, m) => k === 'frost' ? base < -2 : WX[k].rate > 0 || k === 'icerain' ? base < 1.5 : k === 'rain' ? m > -1 : k === 'thaw' ? m < 12 : true;
+/* снег, метель и ледяной дождь: зимой (средняя месяца ниже 0) при базе ниже 1,5; весной и осенью только при морозе ниже −1; метель только зимой */
+const fits = (k, base, m) => k === 'frost' ? base < -2 : WX[k].rate > 0 || k === 'icerain' ? (m < 0 ? base < 1.5 : base < -1) && (k !== 'blizzard' || m < 0) : k === 'rain' ? m > -1 : k === 'thaw' ? m < 12 : true;
 export function extend(w, R = Math.random) {
   while (w.seg[w.seg.length - 1].t1 < w.t + 40) {
     const p = w.seg[w.seg.length - 1], m = cal(p.t1).mean; w.base = clamp(w.base + (R() - .5) * 4 + (m - w.base) * .2, m - 5, m + 5);
