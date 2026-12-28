@@ -11,14 +11,32 @@ import { parkedCar } from './cars.js';
 let R0 = null;
 export function res() {
   if (R0) return R0; const mk = (o, snow) => patchStd(new THREE.MeshStandardMaterial(o), { cut: true, snow: snow ? { value: snow } : null });
-  const facade = (seed, base, lit) => { const R = rng(seed), W = 1024, H = 1024, wins = []; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) wins.push([i, j, R(), R(), R()]);
+  /* три типа фасада: кирпич с высолами, вагонка с облупившейся краской, панель с швами */
+  const stylePaint = (x, R, style, W, H) => {
+    if (style === 'brick') {
+      const bh = 16, bw = 40;
+      for (let j = 0; j * bh < H; j++) { const off = (j % 2) * bw / 2; for (let i = -1; i * bw < W + bw; i++) { const v = R(); x.fillStyle = `rgb(${150 + v * 40 | 0},${70 + v * 25 | 0},${48 + v * 14 | 0})`; x.fillRect(i * bw + off, j * bh, bw - 2, bh - 2); } }
+      for (let k = 0; k < 40; k++) { x.fillStyle = 'rgba(232,226,210,.14)'; x.beginPath(); x.ellipse(R() * W, R() * H, 10 + R() * 30, 4 + R() * 14, 0, 0, 7); x.fill(); }
+      for (let k = 0; k < 60; k++) { x.fillStyle = 'rgba(40,32,28,.16)'; x.fillRect(R() * W, R() * H, 2 + R() * 3, 30 + R() * 120); }
+    } else if (style === 'wood') {
+      const ph = 20;
+      for (let j = 0; j * ph < H; j++) { const v = R(); x.fillStyle = `rgb(${120 + v * 40 | 0},${100 + v * 30 | 0},${78 + v * 20 | 0})`; x.fillRect(0, j * ph, W, ph); x.fillStyle = 'rgba(30,22,16,.55)'; x.fillRect(0, j * ph + ph - 2, W, 2); }
+      for (let k = 0; k < 50; k++) { x.fillStyle = `rgba(${200 + R() * 40 | 0},200,190,.18)`; x.fillRect(R() * W, R() * H, 8 + R() * 30, 4 + R() * 12); }
+      for (let k = 0; k < 30; k++) { x.fillStyle = 'rgba(40,30,20,.12)'; x.fillRect(R() * W, 0, 3 + R() * 6, H); }
+    } else {
+      for (let j = 0; j * 128 < H; j++) { x.fillStyle = 'rgba(40,38,36,.5)'; x.fillRect(0, j * 128, W, 3); }
+      for (let i = 0; i * 256 < W; i++) { x.fillStyle = 'rgba(40,38,36,.5)'; x.fillRect(i * 256, 0, 3, H); }
+      for (let k = 0; k < 3000; k++) { x.fillStyle = 'rgba(0,0,0,.03)'; x.fillRect(R() * W, R() * H, 2, 2); }
+    }
+  };
+  const facade = (seed, base, lit, style) => { const R = rng(seed), W = 1024, H = 1024, wins = []; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) wins.push([i, j, R(), R(), R()]);
     const draw = (em) => canvasTex(W, H, (x) => { x.fillStyle = em ? '#000' : base; x.fillRect(0, 0, W, H); const c = 256;
-      if (!em) { for (let i = 0; i < 5200; i++) { x.fillStyle = `rgba(${R() > .5 ? '255,255,255' : '0,0,0'},.035)`; x.fillRect(R() * W, R() * H, 2 + R() * 5, 2 + R() * 14); } x.fillStyle = 'rgba(40,40,44,.55)'; for (let i = 0; i <= 4; i++) { x.fillRect(i * c - 2, 0, 4, H); x.fillRect(0, i * c - 2, W, 4); } }
+      if (!em) { for (let i = 0; i < 5200; i++) { x.fillStyle = `rgba(${R() > .5 ? '255,255,255' : '0,0,0'},.035)`; x.fillRect(R() * W, R() * H, 2 + R() * 5, 2 + R() * 14); } if (style) stylePaint(x, R, style, W, H); else { x.fillStyle = 'rgba(40,40,44,.55)'; for (let i = 0; i <= 4; i++) { x.fillRect(i * c - 2, 0, 4, H); x.fillRect(0, i * c - 2, W, 4); } } }
       for (const [i, j, a, b, d] of wins) { const X = i * c, Y = j * c, ww = i % 2 ? 96 : 138, wx = X + (c - ww) / 2, wy = Y + 58, wh = 124; const on = a < lit;
         if (!em) { x.fillStyle = '#d8d8d4'; x.fillRect(wx - 7, wy - 7, ww + 14, wh + 14); const g = x.createLinearGradient(0, wy, 0, wy + wh); g.addColorStop(0, on ? '#f0cf96' : '#2b3947'); g.addColorStop(1, on ? '#c89455' : '#151d26'); x.fillStyle = g; x.fillRect(wx, wy, ww, wh); x.fillStyle = '#d8d8d4'; x.fillRect(wx + ww * .5 - 4, wy, 8, wh); x.fillRect(wx, wy + 34, ww, 5); x.fillStyle = '#eef1f4'; x.fillRect(wx - 10, wy + wh + 6, ww + 20, 9); if (d > .55) { x.fillStyle = `rgba(${b > .5 ? '150,110,90' : '110,120,140'},.55)`; x.fillRect(wx, wy, ww * .22, wh); x.fillRect(wx + ww * .78, wy, ww * .22, wh); } }
         else if (on) { x.fillStyle = b > .7 ? '#bcd0e0' : b > .3 ? '#ffc272' : '#e89a48'; x.fillRect(wx, wy, ww, wh); x.fillStyle = '#000'; x.fillRect(wx + ww * .5 - 4, wy, 8, wh); x.fillRect(wx, wy + 34, ww, 5); if (d > .55) { x.fillStyle = 'rgba(60,24,10,.55)'; x.fillRect(wx, wy, ww * .22, wh); x.fillRect(wx + ww * .78, wy, ww * .22, wh); } } } });
     const m = mk({ map: draw(false), emissiveMap: draw(true), emissive: 0xffffff, emissiveIntensity: .5, roughness: .88 }); return m; };
-  R0 = { mk, bark: barkTex(), wood: woodTex(), needles: branchTex(), facades: [facade(4, '#b9ae9c', .34), facade(9, '#9fa9b0', .4), facade(15, '#c0a283', .3)] };
+  R0 = { mk, bark: barkTex(), wood: woodTex(), needles: branchTex(), facades: [facade(4, '#b9ae9c', .34, 'panel'), facade(9, '#9a4d36', .4, 'brick'), facade(15, '#8a6a4a', .3, 'wood')] };
   R0.mBark = mk({ map: R0.bark, roughness: .95 }, .42); R0.mWood = mk({ map: R0.wood, roughness: .85 }, .3); R0.conc = mk({ color: 0x8d9094, roughness: .9 }, .25); R0.metal = mk({ color: 0x4a5058, roughness: .5, metalness: .4 }, .25); R0.lampM = new THREE.MeshBasicMaterial({ color: 0xffffff });
   R0.white = mk({ color: 0xe6e8ea, roughness: .5 }, .2); R0.red = mk({ color: 0xc2331f, roughness: .5 }, .2); R0.blueM = mk({ color: 0x2a5ea8, roughness: .5 }, .2); R0.yel = mk({ color: 0xe0a51a, roughness: .5 }, .2); R0.green = mk({ color: 0x3f7a4a, roughness: .55 }, .2); R0.glass = mats().glass; return R0;
 }
