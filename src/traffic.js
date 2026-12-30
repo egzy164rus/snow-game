@@ -40,7 +40,7 @@ class Car {
     if (bus && !this.served && s < 0 && this.x < STOP + 12.5 && this.x > STOP - 1) { this.zt = -(C.kerb < .24 ? 5.5 : 4.4); return; }
     if (this.over > 0) { /* объезд по встречной: возвращаемся, как только своя полоса свободна */ this.over -= .45; const q = this.look(s * LANE[0], 14); if ((!q.o || q.d > 9) && this.over < 7) { this.zt = s * LANE[0]; if (Math.abs(this.z - this.zt) < .4) this.over = 0; } return; }
     const l0 = this.lane, l1 = 1 - l0; if (cost(l1) + 9 < cost(l0) && this.rear(s * LANE[l1])) { this.lane = l1; this.zt = s * LANE[l1]; } else this.zt = s * LANE[l0];
-    if (this.wait > (this.sos ? 2.5 : 8 + this.care * 6) && cur.o && !cur.o.moving && !cur.o.ped && cur.d < 16 && this.v < 1) { const z = -s * 1.75; if (C.freeOnc(this, z)) { this.zt = z; this.over = 12; } }
+    /* стоящую технику объезжают быстрее: через 3–5 с, с расстояния 22 м; ожидание у людей и машин — как раньше */ const jam = cur.o && cur.o.mach, need = this.sos ? 2.5 : jam ? 3 + this.care * 2 : 8 + this.care * 6; if (this.wait > need && cur.o && !cur.o.moving && !cur.o.ped && cur.d < (jam ? 22 : 16) && this.v < 1) { const z = -s * 1.75; if (C.freeOnc(this, z)) { this.zt = z; this.over = 12; } }
   }
   update(dt) {
     if (this.tow || this.state === 'ditch') { this.haz = 1; this.a = 0; this.place(dt); return; } const C = this.city, s = this.s, q = C.q, sim = C, ground = C.gr, bus = this.kind === 'bus'; this.think(dt); const g = sim.grip(this.x + s * 1.2, this.z, C.g2), out = !C.inside(this.x, this.z), mu = g.mu, h = sim.sample(this.x + s * (this.L / 2 + .2), this.z, q).h, amax = mu * 6.2 * (this.sos ? 1.3 : 1), bmax = mu * 8.6; this.slip = !out && g.ice ? 1 : 0;
