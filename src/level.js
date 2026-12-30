@@ -1,3 +1,4 @@
+import { TEX } from './tex.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -96,7 +97,11 @@ export class Site {
 
 /* ---------- рисование покрытия в метрах ---------- */
 export const speck = (x, R, n, a) => { for (let i = 0; i < n; i++) { const l = R(); x.fillStyle = l > .5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a * 1.4})`; const s = .05 + R() * .28; x.fillRect((R() - .5) * LX, (R() - .5) * LZ, s, s); } };
-export const asphalt = (x, X, Z, W, D, c = '#3b3d40') => { x.fillStyle = c; x.fillRect(X, Z, W, D); };
+export const asphalt = (x, X, Z, W, D, c = '#3b3d40') => {
+  /* узор 512 px = 4 м; цвет поверх узора — подкраска под слой дороги */
+  if (TEX.asphalt) { const p = x.createPattern(TEX.asphalt, 'repeat'); p.setTransform(new DOMMatrix().scale(4 / 512, 4 / 512)); x.fillStyle = p; x.fillRect(X, Z, W, D); x.save(); x.globalCompositeOperation = 'multiply'; x.globalAlpha = .55; x.fillStyle = c; x.fillRect(X, Z, W, D); x.restore(); return; }
+  x.fillStyle = c; x.fillRect(X, Z, W, D);
+};
 export const pavers = (x, X, Z, W, D, a = '#75695f', b = '#867a6f') => { x.fillStyle = a; x.fillRect(X, Z, W, D); x.fillStyle = b; for (let i = 0; i * .4 < W; i++) for (let j = 0; j * .2 < D; j++) if ((i * 7 + j * 13) % 3) x.fillRect(X + i * .4 + .012, Z + j * .2 + .012, Math.min(.376, W - i * .4), .176); };
 export const lawn = (x, R) => { x.fillStyle = '#4d4a2c'; x.fillRect(-HX, -HZ, LX, LZ); for (let i = 0; i < 9000; i++) { x.fillStyle = ['#5d5a34', '#3f4526', '#6b6440', '#3a3420'][Math.floor(R() * 4)]; x.fillRect((R() - .5) * LX, (R() - .5) * LZ, .06 + R() * .2, .06 + R() * .2); } };
 export const inR = (x, z, a, b, c, d) => x > a && x < b && z > c && z < d;

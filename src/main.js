@@ -1,3 +1,4 @@
+import { texReady } from './tex.js';
 import * as THREE from 'three';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { G, CX, CZ, HX, HZ, clamp, lerp, smooth, ground, makeNoiseTexture, pass, passMat } from './common.js';
@@ -124,7 +125,7 @@ document.addEventListener('click', e => { if (e.target.closest?.('#ngame') && co
 document.getElementById('scancel').onclick = () => { document.getElementById('start').hidden = true; };
 async function boot(id) {
   ov.hidden = false; loadStep(.1, 'Строю город'); if (!TEST) await new Promise(r => setTimeout(r, 40)); ROOF.value.forEach((v, i) => { const q = BASE.roofs[i]; v.set(q[0] + BASE.o[0], q[1] + BASE.o[1], q[2] + BASE.o[0], q[3] + BASE.o[1]); });
-  loadStep(.35, 'Расчищаю дороги'); town = new Town(renderer, qual === 'lite' || qual === 'low'); scene.add(town.group); sim.p.accel = TS * st.spd; weatherIn(99); G.uCloud.value = skyW; daylight(w.t % 24); sim.setTown(town); for (const m of M2) { m.uniforms.uAlb.value = town.alb; m.uniforms.uMask.value = town.mask; } loadStep(.6, 'Загружаю снег'); await loadSnow(); loadStep(.9, 'Выгоняю технику');
+  await texReady; loadStep(.35, 'Расчищаю дороги'); town = new Town(renderer, qual === 'lite' || qual === 'low'); scene.add(town.group); sim.p.accel = TS * st.spd; weatherIn(99); G.uCloud.value = skyW; daylight(w.t % 24); sim.setTown(town); for (const m of M2) { m.uniforms.uAlb.value = town.alb; m.uniforms.uMask.value = town.mask; } loadStep(.6, 'Загружаю снег'); await loadSnow(); loadStep(.9, 'Выгоняю технику');
   dmg = town.parts.filter(p => p.breaks.length).map(p => new Damage(ctx, p, w.brk[p.id] ||= {}, () => w.t, () => { wallQ = true; })); depot = new Depot(ctx, town.sites.base, { get c() { return c; }, get disp() { return disp; }, persist }); def = SITE[id] || SITE.yard; site = town.sites[def.id]; truck = new Truck(def, ctx); city = new Streets(ctx, SITE, town, qual, (...a) => disp.say(...a)); hero = machine(Object.keys(c.own)[0]); trl = new Trailer(ctx, c.trl ||= { x: BASE.o[0] + 10.6, z: BASE.o[1] + 10.4, yaw: Math.PI }); rope = new Rope(ctx); resc = new Rescue(ctx, city, town); if (c.trl.on && c.own[c.trl.on] && canTow(machine(c.trl.on)) && trl.gap(machine(c.trl.on)).d < 1.5) trl.hook(machine(c.trl.on)); board(); applyLight(10); await look(def.id); dress(true); for (const d of LEVELS) await stat(d);
 }
 let wallQ = false, wantT = false;
