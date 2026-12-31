@@ -108,7 +108,7 @@ async function saveBand(j) { age(j); sim.down(); sim.dirty.delete(j); const t = 
 function saveSite() { c.dig = digger.soil; persist(); if (saving) return saving; return saving = (async () => { sim.down(); for (const j of [...sim.dirty]) await saveBand(j); if (town.earth.changed) { const z = typeof CompressionStream !== 'undefined'; await snowPut('earth', { t: 0, z, b: await zip(town.earth.pack()) }); town.earth.changed = false; } })().catch(() => { }).finally(() => { saving = null; }); }
 /* ---------- город собирается один раз, дальше экранов загрузки нет ---------- */
 /* шаг загрузки: полоса и подпись на экране загрузки */
-const loadStep = (p, t) => { const L = document.getElementById('load'); if (!L) return; L.querySelector('.lb i').style.width = Math.round(p * 100) + '%'; L.querySelector('.ls').textContent = t; };
+const loadStep = (p, t) => { const L = document.getElementById('load'); if (!L) return; const v = Math.round(p * 100); L.querySelector('.lb i').style.width = v + '%'; L.querySelector('.lb').setAttribute('aria-valuenow', v); L.querySelector('.lp').textContent = v + '%'; L.querySelector('.ls').textContent = t; };
 /* новая игра: сезон задаёт дату, погоду и состояние снега на старте; потом перезапуск с сохранением */
 const SEASON = { winter: { m: 0, k: 'snow' }, spring: { m: 2, k: 'cloud' }, summer: { m: 5, k: 'clear' }, autumn: { m: 8, k: 'cloud' } };
 function startSeason(s) {
